@@ -1,0 +1,101 @@
+# Textotron
+
+Textotron is a writing tool that signs text with [C2PA](https://c2pa.org) Content Credentials and a [CAWG](https://cawg.io) identity. Published texts carry an invisible watermark in every paragraph, so a copied excerpt leads back to its manifest and the full original. It is the text counterpart of [Mix-O-Tron](https://github.com/Cognitive-Proof/mixotron).
+
+- **Write** Markdown with a live preview.
+- **Profiles** hold who you sign as: display name, CAWG roles, declared identities, and AI training and data mining preferences.
+- **Sign** a draft. The signed text gets a public page, `/d/<manifest id>`, rendered with [react-markdown-encoder](https://github.com/mrappard/react-markdown-encoder), which watermarks every element on the server.
+- **Paste** from a signed page into the editor and Textotron recognises the quote, so you can add it as an ingredient.
+- **Verify** any pasted text at `/verify`: each watermarked source is checked, and each quote is compared with the signed original.
+
+## Architecture
+
+```
+browser ── Next.js (this app) ──▶ c2pa-signing-service (Rust, private)  ──▶ soft-binding server
+            better-auth, Prisma      POST /v1/sign, POST /v1/verify          manifests, originals,
+            MongoDB / Firestore                                              watermark bindings
+```
+
+- **This app** handles the UI, accounts, profiles and documents. It does no C2PA work itself.
+- **[c2pa-signing-service-rust](https://github.com/Cognitive-Proof/c2pa-signing-service-rust)** signs with c2pa-rs: the manifest, VSRMark soft binding, ingredients and CAWG identity. It also verifies pasted text. All validation runs there, with one set of c2pa-rs settings.
+- **The soft-binding server** hosts manifests and the signed originals.
+
+### What gets signed
+
+| Assertion              | From                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `c2pa.actions.v2`      | `c2pa.created` with the chosen digital source type. A new version has `c2pa.opened` and `c2pa.edited` instead, and quoted ingredients get `c2pa.placed`. |
+| `cawg.training-mining` | The profile's AI training and data mining preferences.                                                                                                   |
+| `cawg.identity`        | The profile's declared identities and roles, issued by the signing service as an ICA credential. Only added when the profile has at least one identity.  |
+| Ingredients            | Quotes added from pasted text (`componentOf`), and the earlier version (`parentOf`).                                                                     |
+
+Textotron doesn't verify the identities authors type into their profile. Each identity's `provider` says so: "Textotron (self-attested, not independently verified)".
+
+## Getting started
+
+Requirements: Node 20+, Docker, and the signing service running locally (see below).
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env
+```
+
+Then fill in `BETTER_AUTH_SECRET`, for example from `openssl rand -base64 32`. Start MongoDB, a single-node replica set because Prisma needs one, and create the collections and indexes:
+
+```bash
+docker compose up -d
+```
+
+```bash
+npx prisma db push
+```
+
+```bash
+npm run dev
+```
+
+The app runs at http://localhost:3000.
+
+### Running the signing service locally
+
+Run [c2pa-signing-service-rust](https://github.com/Cognitive-Proof/c2pa-signing-service-rust) with `SOFT_BINDING_AUTH=none`, `STORE_ORIGINALS_ENABLED=true` and a `CAWG_ICA_ISSUER_KEY`, pointed at a soft-binding server. Then set `SIGNING_SERVICE_URL` to it, with `SIGNING_SERVICE_AUTH="none"`. The soft-binding server needs `parseManifestId`, the VSRMark extractor, an originals store, and public reads; see the signing service's `docs/soft-binding-server-integration.md`.
+
+### Environment variables
+
+| Variable                                    | Notes                                                                                                                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                        | Session secret. Required in production.                                                                                           |
+| `BETTER_AUTH_URL`                           | Public URL of the app. Required in production. Also used as the `provider.id` in identity credentials.                            |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google sign-in. The redirect URI is `<app URL>/api/auth/callback/google`. When unset, only email and password sign-in is offered. |
+| `DATABASE_URL`                              | MongoDB connection string.                                                                                                        |
+| `SIGNING_SERVICE_URL`                       | Base URL of the signing service.                                                                                                  |
+| `SIGNING_SERVICE_AUTH`                      | `google` (default) sends a Google ID token audienced to `SIGNING_SERVICE_URL`. `none` is for a local service.                     |
+
+## Scripts
+
+| Command                         | Description                              |
+| ------------------------------- | ---------------------------------------- |
+| `npm run dev`                   | Development server (Turbopack).          |
+| `npm run build`                 | Production build.                        |
+| `npm run typecheck`             | `tsc --noEmit`.                          |
+| `npm run check` / `check:write` | Biome lint and format.                   |
+| `npm run db:push`               | Apply the Prisma schema to the database. |
+
+## Deploying
+
+The Dockerfile builds a standalone Next.js image. On Cloud Run:
+
+- **Signing service access:** the runtime service account needs `roles/run.invoker` on the signing service. Leave `SIGNING_SERVICE_AUTH` at `google`.
+- **Database:** for Firestore's MongoDB-compatible API, the service account needs `roles/datastore.indexAdmin` for `prisma db push` to create indexes. Writes avoid multi-document transactions: better-auth runs with `transaction: false`, and nested data uses composite types. Prisma's support for Firestore is still untested; try it against a Firestore database before going live.
+- **The signing service's issuer DID** must be in a verifier's `cawg_trust.trusted_ica_issuers` for identities to show as trusted. The signing service trusts its own issuer, so `/verify` shows them as valid.
+
+## Known gaps
+
+- **react-markdown-encoder is vendored** as `vendor/react-markdown-encoder-7aa3337.tgz`, built from its `main`. The npm release `0.1.2` predates the repeated watermark and inline-text carrier, and the repo's version number hasn't been bumped. Publish it as `0.1.3` and depend on that instead.
+- **Markdown only.** Plain text renders as Markdown.
+- **Identities aren't verified.** Connecting accounts, WebAuthn device keys and trust registry enrollment, as in Mix-O-Tron, are later work.
+- **Short elements aren't watermarked.** Headings and list items under 47 characters carry no watermark, so they can't be traced on their own.
+- **The Docker image hasn't been built yet,** and the app hasn't been run on Firestore.

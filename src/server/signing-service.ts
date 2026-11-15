@@ -1,0 +1,121 @@
+import "server-only";
+
+import { GoogleAuth } from "google-auth-library";
+
+import { env } from "~/env";
+
+/**
+ * Client for the c2pa-signing-service (Rust), which signs text with a remote
+ * C2PA manifest and verifies pasted text. On Cloud Run it is private, so
+ * calls carry a Google ID token audienced to its URL: the metadata server's
+ * when this app runs on Cloud Run (its service account needs roles/run.invoker
+ * on the service), or Application Default Credentials locally.
+ */
+const googleAuth = new GoogleAuth();
+
+export type Relationship = "parentOf" | "componentOf" | "inputTo";
+
+export interface CawgVerifiedIdentity {
+	type: string;
+	name?: string;
+	username?: string;
+	uri?: string;
+	address?: string;
+	verifiedAt: string;
+	provider: { id: string; name: string };
+}
+
+export interface SignRequest {
+	text: string;
+	format: "markdown" | "text";
+	storeOriginal: boolean;
+	manifest: { title: string; assertions: { label: string; data: unknown }[] };
+	ingredients: {
+		manifestId: string;
+		relationship: Relationship;
+		title: string;
+	}[];
+	identity?: { verifiedIdentities: CawgVerifiedIdentity[]; roles: string[] };
+}
+
+export interface SignResponse {
+	signedText: string;
+	manifestId: string;
+	manifestUrl: string;
+	watermarkValue: string;
+	originalUrl?: string;
+	ingredients?: {
+		manifestId: string;
+		relationship: Relationship;
+		validationFailures: string[];
+	}[];
+}
+
+export type SourceStatus = "found" | "manifestNotFound" | "originalNotFound";
+
+export interface VerifiedSource {
+	manifestId: string;
+	manifestUrl: string;
+	status: SourceStatus;
+	originalUrl?: string;
+	title?: string;
+	validationState?: "Invalid" | "Valid" | "Trusted";
+	validationFailures: string[];
+	identities: Record<string, unknown>[];
+	identityCredentialValid: boolean;
+	spans: { text: string; inOriginal: boolean | null }[];
+	report?: Record<string, unknown>;
+}
+
+export interface VerifyResponse {
+	sources: VerifiedSource[];
+}
+
+/** An error response from the signing service, with its message. */
+export class SigningServiceError extends Error {
+	constructor(
+		readonly status: number,
+		message: string,
+	) {
+		super(message);
+		this.name = "SigningServiceError";
+	}
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+	const headers: Record<string, string> = {
+		"content-type": "application/json",
+	};
+	if (env.SIGNING_SERVICE_AUTH === "google") {
+		const client = await googleAuth.getIdTokenClient(env.SIGNING_SERVICE_URL);
+		const token = await client.idTokenProvider.fetchIdToken(
+			env.SIGNING_SERVICE_URL,
+		);
+		headers.authorization = `Bearer ${token}`;
+	}
+
+	const response = await fetch(`${env.SIGNING_SERVICE_URL}${path}`, {
+		method: "POST",
+		headers,
+		body: JSON.stringify(body),
+	});
+	if (!response.ok) {
+		const text = await response.text();
+		let message = text;
+		try {
+			message = (JSON.parse(text) as { error?: string }).error ?? text;
+		} catch {
+			// Not JSON; keep the raw body.
+		}
+		throw new SigningServiceError(response.status, message);
+	}
+	return (await response.json()) as T;
+}
+
+export function signText(request: SignRequest): Promise<SignResponse> {
+	return post("/v1/sign", request);
+}
+
+export function verifyText(text: string): Promise<VerifyResponse> {
+	return post("/v1/verify", { text });
+}

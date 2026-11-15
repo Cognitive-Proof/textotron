@@ -1,0 +1,142 @@
+// Accounts, CAWG profiles and documents. Production runs on Firestore's
+// MongoDB-compatible API; local dev on the replica set in docker-compose.yml.
+//
+// Nested data uses composite types rather than relations where possible, so
+// each write touches one document and doesn't need a transaction.
+
+generator client {
+  provider      = "prisma-client-js"
+  // The Docker image runs on Alpine.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// --- better-auth (core schema). better-auth generates its own string ids. ---
+
+model User {
+  id            String    @id @map("_id")
+  name          String
+  email         String    @unique
+  emailVerified Boolean
+  image         String?
+  createdAt     DateTime
+  updatedAt     DateTime
+  sessions      Session[]
+  accounts      Account[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @map("_id")
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime
+  updatedAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @map("_id")
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime
+  updatedAt             DateTime
+
+  @@map("account")
+}
+
+model Verification {
+  id         String    @id @map("_id")
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime?
+  updatedAt  DateTime?
+
+  @@map("verification")
+}
+
+// --- Textotron ---
+
+/// A CAWG identity profile: who signs, in what role, and the identities the
+/// author declares. Declared identities are self-attested; the signing
+/// service's ICA credential says so in each entry's provider.
+model Profile {
+  id                 String               @id @default(auto()) @map("_id") @db.ObjectId
+  userId             String
+  kind               String // "person" | "organization"
+  displayName        String
+  website            String
+  defaultRoles       String[]
+  verifiedIdentities DeclaredIdentity[]
+  training           TrainingPreference[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@index([userId])
+}
+
+type DeclaredIdentity {
+  id       String
+  type     String // cawg.web_site, cawg.social_media, ...
+  provider String
+  value    String
+}
+
+/// CAWG training and data mining preference for one category.
+type TrainingPreference {
+  category       String // cawg.ai_training, ...
+  use            String // allowed | notAllowed | constrained
+  constraintInfo String
+}
+
+/// A text, from draft to signed. Signed documents are immutable: editing
+/// one starts a new draft with the signed version as its parent ingredient.
+model Document {
+  id                String       @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String
+  profileId         String?      @db.ObjectId
+  title             String
+  format            String // "markdown" | "text"
+  source            String
+  digitalSourceType String
+  ingredients       Ingredient[]
+  /// Set once signed.
+  signedText        String?
+  manifestId        String?
+  manifestUrl       String?
+  originalUrl       String?
+  watermarkValue    String?
+  signedAt          DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([manifestId])
+}
+
+/// An earlier signed text this document uses.
+type Ingredient {
+  manifestId   String
+  title        String
+  relationship String // parentOf | componentOf | inputTo
+}

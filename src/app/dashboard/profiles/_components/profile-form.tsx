@@ -6,16 +6,11 @@ import { useState } from "react";
 import {
 	CREATOR_ROLE_LABELS,
 	CREATOR_ROLES,
-	type DeclaredIdentity,
 	type ProfileInput,
 	profileInputSchema,
 	TRAINING_CATEGORY_LABELS,
 	TRAINING_USE_LABELS,
 	TRAINING_USE_VALUES,
-	VERIFIED_IDENTITY_FIELD_LABELS,
-	VERIFIED_IDENTITY_LABELS,
-	VERIFIED_IDENTITY_TYPES,
-	type VerifiedIdentityType,
 } from "~/lib/profile";
 import { api } from "~/trpc/react";
 
@@ -25,9 +20,12 @@ const input =
 export function ProfileForm({
 	id,
 	initial,
+	github,
 }: {
 	id?: string;
 	initial: ProfileInput;
+	/** The verified GitHub account texts are signed with, if any. */
+	github: { login: string; url: string } | null;
 }) {
 	const router = useRouter();
 	const utils = api.useUtils();
@@ -46,15 +44,6 @@ export function ProfileForm({
 
 	function set<K extends keyof ProfileInput>(key: K, value: ProfileInput[K]) {
 		setProfile((p) => ({ ...p, [key]: value }));
-	}
-
-	function setIdentity(index: number, change: Partial<DeclaredIdentity>) {
-		set(
-			"verifiedIdentities",
-			profile.verifiedIdentities.map((v, i) =>
-				i === index ? { ...v, ...change } : v,
-			),
-		);
 	}
 
 	function submit(event: React.FormEvent) {
@@ -135,96 +124,23 @@ export function ProfileForm({
 			</section>
 
 			<section>
-				<h2 className="font-semibold">Identities</h2>
-				<p className="text-sm text-stone-600">
-					Where else you can be found, under your display name. These go into a
-					CAWG identity assertion when you sign. Textotron doesn&apos;t check
-					them, and the credential says they are self-attested. Without any,
-					texts are signed without a CAWG identity.
-				</p>
-				<div className="mt-3 space-y-3">
-					{profile.verifiedIdentities.map((identity, index) => {
-						const labels = VERIFIED_IDENTITY_FIELD_LABELS[identity.type];
-						return (
-							<div
-								className="grid gap-2 rounded-md border border-stone-200 bg-white p-3 sm:grid-cols-[10rem_1fr_1fr_auto]"
-								key={identity.id}
-							>
-								<select
-									aria-label="Identity type"
-									className={input}
-									onChange={(e) => {
-										const type = e.target.value as VerifiedIdentityType;
-										setIdentity(index, {
-											type,
-											// Only some types have a second field.
-											provider: VERIFIED_IDENTITY_FIELD_LABELS[type].provider
-												? identity.provider
-												: "",
-										});
-									}}
-									value={identity.type}
-								>
-									{VERIFIED_IDENTITY_TYPES.map((type) => (
-										<option key={type} value={type}>
-											{VERIFIED_IDENTITY_LABELS[type]}
-										</option>
-									))}
-								</select>
-								<input
-									aria-label={labels.value}
-									className={`${input} ${labels.provider ? "" : "sm:col-span-2"}`}
-									onChange={(e) =>
-										setIdentity(index, { value: e.target.value })
-									}
-									placeholder={`${labels.value} (${labels.valueHint})`}
-									value={identity.value}
-								/>
-								{labels.provider && (
-									<input
-										aria-label={labels.provider}
-										className={input}
-										onChange={(e) =>
-											setIdentity(index, { provider: e.target.value })
-										}
-										placeholder={labels.provider}
-										type="url"
-										value={identity.provider}
-									/>
-								)}
-								<button
-									className="rounded-md px-2 text-sm text-stone-500 hover:text-red-700"
-									onClick={() =>
-										set(
-											"verifiedIdentities",
-											profile.verifiedIdentities.filter((_, i) => i !== index),
-										)
-									}
-									type="button"
-								>
-									Remove
-								</button>
-							</div>
-						);
-					})}
-				</div>
-				<button
-					className="mt-3 rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:border-stone-400"
-					onClick={() =>
-						set("verifiedIdentities", [
-							...profile.verifiedIdentities,
-							{
-								id: crypto.randomUUID(),
-								type: "cawg.social_media",
-								provider: "",
-								value: "",
-							},
-						])
-					}
-					type="button"
-				>
-					Add identity
-				</button>
+				<h2 className="font-semibold">Identity</h2>
+				{github ? (
+					<p className="mt-1 text-sm text-stone-600">
+						Texts are signed with a CAWG identity naming you as{" "}
+						<a className="text-accent underline" href={github.url}>
+							@{github.login}
+						</a>{" "}
+						on GitHub, under the display name above. GitHub verified the account
+						when you signed in, and Textotron checks it again each time you
+						sign.
+					</p>
+				) : (
+					<p className="mt-1 text-sm text-stone-600">
+						Sign in with GitHub to sign texts with a verified CAWG identity.
+						Without one, texts are signed without a CAWG identity.
+					</p>
+				)}
 			</section>
 
 			<section>

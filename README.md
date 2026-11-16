@@ -3,7 +3,7 @@
 Textotron is a writing tool that signs text with [C2PA](https://c2pa.org) Content Credentials and a [CAWG](https://cawg.io) identity. Published texts carry an invisible watermark in every paragraph, so a copied excerpt leads back to its manifest and the full original. It is the text counterpart of [Mix-O-Tron](https://github.com/Cognitive-Proof/mixotron).
 
 - **Write** Markdown with a live preview.
-- **Profiles** hold who you sign as: display name, CAWG roles, declared identities, and AI training and data mining preferences.
+- **Profiles** hold who you sign as: display name, CAWG roles, and AI training and data mining preferences. Your CAWG identity is the GitHub account you sign in with.
 - **Sign** a draft. The signed text gets a public page, `/d/<manifest id>`, rendered with [react-markdown-encoder](https://github.com/mrappard/react-markdown-encoder), which watermarks every element on the server.
 - **Paste** from a signed page into the editor and Textotron recognises the quote, so you can add it as an ingredient.
 - **Verify** any pasted text at `/verify`: each watermarked source is checked, and each quote is compared with the signed original.
@@ -26,10 +26,10 @@ browser ── Next.js (this app) ──▶ c2pa-signing-service (Rust, private)
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `c2pa.actions.v2`      | `c2pa.created` with the chosen digital source type. A new version has `c2pa.opened` and `c2pa.edited` instead, and quoted ingredients get `c2pa.placed`. |
 | `cawg.training-mining` | The profile's AI training and data mining preferences.                                                                                                   |
-| `cawg.identity`        | The profile's declared identities and roles, issued by the signing service as an ICA credential. Only added when the profile has at least one identity.  |
+| `cawg.identity`        | The GitHub account you signed in with, under your display name and roles, issued by the signing service as an ICA credential. Only added when you signed in with GitHub. |
 | Ingredients            | Quotes added from pasted text (`componentOf`), and the earlier version (`parentOf`).                                                                     |
 
-Textotron doesn't verify the identities authors type into their profile. Each identity's `provider` says so: "Textotron (self-attested, not independently verified)".
+The identity's provider is GitHub: signing in with GitHub proves you control the account, and Textotron confirms the account with GitHub again, using that sign-in's token, each time you sign. If the token has been revoked, the text is signed without an identity.
 
 ## Getting started
 
@@ -68,7 +68,7 @@ Run [c2pa-signing-service-rust](https://github.com/Cognitive-Proof/c2pa-signing-
 | Variable                                    | Notes                                                                                                                                                                           |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BETTER_AUTH_SECRET`                        | Session secret. Required in production.                                                                                                                                         |
-| `BETTER_AUTH_URL`                           | Public URL of the app. Required in production. Also used as the `provider.id` in identity credentials.                                                                          |
+| `BETTER_AUTH_URL`                           | Public URL of the app. Required in production. |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub sign-in, from a GitHub App (see docs/deploy.md). The redirect URI is `<app URL>/api/auth/callback/github`.                                                               |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. The redirect URI is `<app URL>/api/auth/callback/google`. Each provider is offered only when both its values are set; email and password always works. |
 | `DATABASE_URL`                              | MongoDB connection string.                                                                                                                                                      |
@@ -96,6 +96,6 @@ Pushes to `main` deploy to Cloud Run in `cognitive-proof-prod` through `.github/
 ## Known gaps
 
 - **Markdown only.** Plain text renders as Markdown.
-- **Identities aren't verified.** Connecting accounts, WebAuthn device keys and trust registry enrollment, as in Mix-O-Tron, are later work.
+- **GitHub is the only identity.** Other verified accounts, WebAuthn device keys and trust registry enrollment, as in Mix-O-Tron, are later work.
 - **Short elements aren't watermarked.** Headings and list items under 47 characters carry no watermark, so they can't be traced on their own.
 - **Not deployed yet.** The image builds and runs for `linux/amd64`, and the app works on Firestore, but nothing has run on Cloud Run until the setup in [docs/deploy.md](docs/deploy.md) is done.

@@ -12,6 +12,7 @@ import {
 	publicProcedure,
 } from "~/server/api/trpc";
 import { db } from "~/server/db";
+import { verifiedGitHubIdentity } from "~/server/github-identity";
 import { buildSignRequest } from "~/server/manifest";
 import { SigningServiceError, signText } from "~/server/signing-service";
 
@@ -144,10 +145,14 @@ export const documentRouter = createTRPCRouter({
 					where: { id: document.profileId, userId: ctx.session.user.id },
 				})
 			: null;
+		const signer = {
+			name: profile?.displayName ?? ctx.session.user.name,
+			github: await verifiedGitHubIdentity(ctx.session.user.id),
+		};
 
 		let signed: Awaited<ReturnType<typeof signText>>;
 		try {
-			signed = await signText(buildSignRequest(document, profile));
+			signed = await signText(buildSignRequest(document, profile, signer));
 		} catch (error) {
 			if (
 				error instanceof SigningServiceError &&

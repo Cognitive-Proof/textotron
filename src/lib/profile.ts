@@ -1,61 +1,5 @@
 import { z } from "zod";
 
-/** CAWG Identity Assertion 1.3 — verifiedIdentities[].type */
-export const VERIFIED_IDENTITY_TYPES = [
-	"cawg.web_site",
-	"cawg.social_media",
-	"cawg.affiliation",
-	"cawg.crypto_wallet",
-	"cawg.document_verification",
-] as const;
-export type VerifiedIdentityType = (typeof VERIFIED_IDENTITY_TYPES)[number];
-
-export const VERIFIED_IDENTITY_LABELS: Record<VerifiedIdentityType, string> = {
-	"cawg.web_site": "Website",
-	"cawg.social_media": "Social media",
-	"cawg.affiliation": "Affiliation",
-	"cawg.crypto_wallet": "Crypto wallet",
-	"cawg.document_verification": "Document verification",
-};
-
-/**
- * What a declared identity's fields mean for each type. `value` is the
- * account itself; `provider` is a second, optional field, or `null` when the
- * type has none. In CAWG terms (see cawgIdentities): the profile's display
- * name is the identity's `name`, and these become its username, uri or
- * address.
- */
-export const VERIFIED_IDENTITY_FIELD_LABELS: Record<
-	VerifiedIdentityType,
-	{ value: string; valueHint: string; provider: string | null }
-> = {
-	"cawg.web_site": {
-		value: "Website URL",
-		valueHint: "https://example.com",
-		provider: null,
-	},
-	"cawg.social_media": {
-		value: "Username",
-		valueHint: "@handle",
-		provider: "Profile URL (optional)",
-	},
-	"cawg.affiliation": {
-		value: "Organization URL",
-		valueHint: "https://organization.example",
-		provider: null,
-	},
-	"cawg.crypto_wallet": {
-		value: "Wallet address",
-		valueHint: "CAIP-10, e.g. eip155:1:0x…",
-		provider: null,
-	},
-	"cawg.document_verification": {
-		value: "Legal name",
-		valueHint: "The name on the verified document",
-		provider: null,
-	},
-};
-
 /** CAWG Identity Assertion 1.3 — signer_payload.role */
 export const CREATOR_ROLES = [
 	"cawg.creator",
@@ -111,14 +55,6 @@ export const TRAINING_CATEGORY_LABELS: Record<TrainingCategory, string> = {
 
 export const PROFILE_KINDS = ["person", "organization"] as const;
 
-export const declaredIdentitySchema = z.object({
-	id: z.string().min(1),
-	type: z.enum(VERIFIED_IDENTITY_TYPES),
-	provider: z.string().trim(),
-	value: z.string().trim().min(1),
-});
-export type DeclaredIdentity = z.infer<typeof declaredIdentitySchema>;
-
 export const trainingPreferenceSchema = z.object({
 	category: z.enum(TRAINING_CATEGORIES),
 	use: z.enum(TRAINING_USE_VALUES),
@@ -131,7 +67,6 @@ export const profileInputSchema = z.object({
 	displayName: z.string().trim().min(1, "A display name is required"),
 	website: z.string().trim(),
 	defaultRoles: z.array(z.enum(CREATOR_ROLES)),
-	verifiedIdentities: z.array(declaredIdentitySchema).max(20),
 	training: z.array(trainingPreferenceSchema),
 });
 export type ProfileInput = z.infer<typeof profileInputSchema>;
@@ -150,7 +85,6 @@ export function emptyProfile(displayName = ""): ProfileInput {
 		displayName,
 		website: "",
 		defaultRoles: ["cawg.creator"],
-		verifiedIdentities: [],
 		training: defaultTraining(),
 	};
 }

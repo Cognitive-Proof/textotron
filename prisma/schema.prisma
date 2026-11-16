@@ -77,29 +77,21 @@ model Verification {
 
 // --- Textotron ---
 
-/// A CAWG identity profile: who signs, in what role, and the identities the
-/// author declares. Declared identities are self-attested; the signing
-/// service's ICA credential says so in each entry's provider.
+/// A CAWG profile: the name and roles an author signs with, and their AI
+/// training and data mining preferences. The CAWG identity itself comes from
+/// the GitHub account they sign in with.
 model Profile {
-  id                 String               @id @default(auto()) @map("_id") @db.ObjectId
-  userId             String
-  kind               String // "person" | "organization"
-  displayName        String
-  website            String
-  defaultRoles       String[]
-  verifiedIdentities DeclaredIdentity[]
-  training           TrainingPreference[]
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
+  id           String               @id @default(auto()) @map("_id") @db.ObjectId
+  userId       String
+  kind         String // "person" | "organization"
+  displayName  String
+  website      String
+  defaultRoles String[]
+  training     TrainingPreference[]
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
 
   @@index([userId])
-}
-
-type DeclaredIdentity {
-  id       String
-  type     String // cawg.web_site, cawg.social_media, ...
-  provider String
-  value    String
 }
 
 /// CAWG training and data mining preference for one category.

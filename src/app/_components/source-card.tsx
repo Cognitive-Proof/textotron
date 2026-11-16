@@ -44,6 +44,23 @@ export function sourceVerdict(source: VerifiedSource): {
 	if (source.validationState === "Invalid") {
 		return { tone: "bad", label: "The credentials don't validate" };
 	}
+	if (source.matchedBy === "iscc") {
+		// No watermark: found by the ISCC of the whole text.
+		if (source.spans.every((s) => s.inOriginal)) {
+			return {
+				tone: "good",
+				label: "Matches the signed original (found by its content)",
+			};
+		}
+		const similar =
+			source.similarity === undefined
+				? "Similar"
+				: `${source.similarity}% similar`;
+		return {
+			tone: "warn",
+			label: `${similar} to a signed text, found by its content`,
+		};
+	}
 	if (source.spans.some((s) => s.inOriginal === false)) {
 		return { tone: "warn", label: "Changed since it was copied" };
 	}
@@ -145,7 +162,9 @@ export function SourceCard({
 							<span className="line-clamp-3 font-serif">{span.text}</span>
 							{span.inOriginal === false && (
 								<span className="text-xs text-amber-800">
-									Not in the original
+									{source.matchedBy === "iscc"
+										? "Differs from the original"
+										: "Not in the original"}
 								</span>
 							)}
 						</li>

@@ -104,6 +104,10 @@ export interface VerifiedSource {
 	manifestId: string;
 	manifestUrl: string;
 	status: SourceStatus;
+	/** How the source was found: a watermark, or the ISCC of the whole paste. */
+	matchedBy?: "watermark" | "iscc";
+	/** ISCC similarity, 0 to 100, for a source matched by ISCC. */
+	similarity?: number;
 	originalUrl?: string;
 	title?: string;
 	validationState?: "Invalid" | "Valid" | "Trusted";

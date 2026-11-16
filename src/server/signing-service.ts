@@ -70,6 +70,34 @@ export interface SkillSignResponse {
 	manifestUrl: string;
 }
 
+export interface SkillVerifyRequest {
+	/** SKILL.md exactly as signed. */
+	skillMd: string;
+	files: { path: string; contentBase64: string }[];
+}
+
+export type SkillStatus =
+	| "verified"
+	| "invalid"
+	| "unsigned"
+	| "manifestNotFound";
+
+export interface SkillVerifyResponse {
+	status: SkillStatus;
+	manifestUrl?: string;
+	manifestId?: string;
+	/** metadata.directory-digest from SKILL.md. */
+	expectedDigest?: string;
+	/** The digest of the files sent. */
+	actualDigest: string;
+	title?: string;
+	validationState?: "Invalid" | "Valid" | "Trusted";
+	validationFailures: string[];
+	identities: Record<string, unknown>[];
+	identityCredentialValid: boolean;
+	report?: Record<string, unknown>;
+}
+
 export type SourceStatus = "found" | "manifestNotFound" | "originalNotFound";
 
 export interface VerifiedSource {
@@ -143,4 +171,10 @@ export function signSkill(
 
 export function verifyText(text: string): Promise<VerifyResponse> {
 	return post("/v1/verify", { text });
+}
+
+export function verifySkill(
+	request: SkillVerifyRequest,
+): Promise<SkillVerifyResponse> {
+	return post("/v1/verify-skill", request);
 }

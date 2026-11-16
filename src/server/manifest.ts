@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Document, Profile } from "@prisma/client";
-import { parseSkillMd } from "~/lib/document";
+import { normalizeSkillMd, parseSkillMd } from "~/lib/document";
 import type { GitHubIdentity } from "~/server/github-identity";
 import type {
 	CawgVerifiedIdentity,
@@ -99,7 +99,7 @@ export function buildSkillSignRequest(
 	}
 
 	const request: SkillSignRequest = {
-		skillMd: document.source,
+		skillMd: normalizeSkillMd(document.source),
 		files: document.files.map((f) => ({ path: f.path, content: f.content })),
 		manifest: {
 			title: name || document.title || "Untitled skill",

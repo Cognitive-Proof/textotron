@@ -1,0 +1,83 @@
+name: "Release"
+
+# Typechecks and lints every push and pull request. Pushes to main also
+# build the image and deploy it to Cloud Run. One-time setup (service
+# accounts, secrets, Workload Identity Federation, repository variables):
+# docs/deploy.md.
+
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ci:
+    name: Typecheck and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+      # Match the npm version pinned in package.json's "packageManager".
+      - run: npm install -g npm@11.12.1
+      - run: npm ci
+      - run: npm run typecheck
+        env:
+          SKIP_ENV_VALIDATION: 1
+      - run: npm run check
+        env:
+          SKIP_ENV_VALIDATION: 1
+
+  deploy:
+    name: Build and deploy to Cloud Run
+    runs-on: ubuntu-latest
+    needs: ci
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate with Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+          token_format: "access_token"
+      - name: Log in to Artifact Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      - name: Build and push the image
+        run: |
+          image="${{ vars.DOCKER_LOCATION }}/${{ vars.NAME }}"
+          docker build -t "$image:${{ github.sha }}" -t "$image:latest" .
+          docker push "$image:${{ github.sha }}"
+          docker push "$image:latest"
+      - name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.NAME }}
+          image: ${{ vars.DOCKER_LOCATION }}/${{ vars.NAME }}:${{ github.sha }}
+          region: ${{ vars.REGION }}
+          flags: >-
+            --service-account=${{ vars.RUNTIME_SERVICE_ACCOUNT }}
+            --allow-unauthenticated
+            --port=3000
+          env_vars: |
+            BETTER_AUTH_URL=${{ vars.APP_URL }}
+            SIGNING_SERVICE_URL=${{ vars.SIGNING_SERVICE_URL }}
+            SIGNING_SERVICE_AUTH=google
+          secrets: |
+            BETTER_AUTH_SECRET=textotron-better-auth-secret:latest
+            DATABASE_URL=textotron-database-url:latest
+            GOOGLE_CLIENT_ID=textotron-google-client-id:latest
+            GOOGLE_CLIENT_SECRET=textotron-google-client-secret:latest

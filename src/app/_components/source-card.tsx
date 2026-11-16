@@ -57,15 +57,22 @@ const TONES = {
 	bad: "border-red-300 bg-red-50 text-red-900",
 };
 
+/**
+ * One signed source found in pasted text: the verdict and the quoted spans,
+ * plus a short identity and validation summary unless `children` replaces it
+ * with fuller credentials.
+ */
 export function SourceCard({
 	source,
 	action,
+	children,
 }: {
 	source: VerifiedSource;
 	action?: React.ReactNode;
+	children?: React.ReactNode;
 }) {
 	const verdict = sourceVerdict(source);
-	const identities = source.identities as IdentitySummary[];
+	const identities = children ? [] : (source.identities as IdentitySummary[]);
 	// The test certificate is never trusted; anything else is worth showing.
 	const failures = source.validationFailures.filter(
 		(code) => code !== "signingCredential.untrusted",
@@ -147,7 +154,9 @@ export function SourceCard({
 				</ul>
 			)}
 
-			{(failures.length > 0 || untrustedSigner) && (
+			{children && <div className="mt-4">{children}</div>}
+
+			{!children && (failures.length > 0 || untrustedSigner) && (
 				<details className="mt-3 text-xs text-stone-600">
 					<summary className="cursor-pointer">Validation details</summary>
 					{untrustedSigner && (

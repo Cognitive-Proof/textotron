@@ -29,7 +29,11 @@ export interface SignRequest {
 	text: string;
 	format: "markdown" | "text";
 	storeOriginal: boolean;
-	manifest: { title: string; assertions: { label: string; data: unknown }[] };
+	manifest: {
+		title: string;
+		claim_generator_info: { name: string; version?: string }[];
+		assertions: { label: string; data: unknown }[];
+	};
 	ingredients: {
 		manifestId: string;
 		relationship: Relationship;

@@ -35,7 +35,13 @@ export function buildSignRequest(
 		// Verifying excerpts and using this text as an ingredient both need
 		// the original.
 		storeOriginal: true,
-		manifest: { title: document.title || "Untitled", assertions },
+		manifest: {
+			title: document.title || "Untitled",
+			// Shown as the generator in C2PA viewers. Without it the signing
+			// service names itself.
+			claim_generator_info: [{ name: "Textotron" }],
+			assertions,
+		},
 		ingredients: document.ingredients.map((i) => ({
 			manifestId: i.manifestId,
 			relationship:

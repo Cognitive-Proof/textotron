@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { parse as parseYaml } from "yaml";
+import { z } from "zod";
 
 /** IPTC digital source types offered for a new text. */
 export const DIGITAL_SOURCE_TYPES = [

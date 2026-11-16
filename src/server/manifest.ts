@@ -2,22 +2,29 @@ import "server-only";
 
 import type { Document, Profile } from "@prisma/client";
 
-import { env } from "~/env";
+import type { GitHubIdentity } from "~/server/github-identity";
 import type {
 	CawgVerifiedIdentity,
 	SignRequest,
 } from "~/server/signing-service";
 
-const APP_ID = "https://github.com/Cognitive-Proof/textotron";
+/** Who is signing, for the CAWG identity assertion. */
+export interface Signer {
+	/** The profile's display name, or the account name without a profile. */
+	name: string;
+	/** The GitHub account they signed in with, confirmed at signing time. */
+	github: GitHubIdentity | null;
+}
 
 /**
  * Builds the signing request for a document: the C2PA actions, the profile's
  * training and data mining preferences, its ingredients, and (when the
- * profile declares identities) a CAWG identity assertion.
+ * signer has a verified GitHub account) a CAWG identity assertion.
  */
 export function buildSignRequest(
 	document: Document,
 	profile: Profile | null,
+	signer: Signer,
 ): SignRequest {
 	const assertions: SignRequest["manifest"]["assertions"] = [
 		{ label: "c2pa.actions.v2", data: { actions: buildActions(document) } },
@@ -49,13 +56,33 @@ export function buildSignRequest(
 			title: i.title,
 		})),
 	};
-	if (profile && profile.verifiedIdentities.length > 0) {
+	if (signer.github) {
 		request.identity = {
-			verifiedIdentities: cawgIdentities(profile, new Date().toISOString()),
-			roles: profile.defaultRoles,
+			verifiedIdentities: [githubIdentity(signer.name, signer.github)],
+			roles: profile?.defaultRoles ?? ["cawg.creator"],
 		};
 	}
 	return request;
+}
+
+/**
+ * The signer's GitHub account as a CAWG verified identity. `name` is the
+ * author; the account is the username and profile URL. GitHub is the
+ * provider: signing in with it proved control of the account, and Textotron
+ * confirmed the account with GitHub when signing.
+ */
+export function githubIdentity(
+	name: string,
+	github: GitHubIdentity,
+): CawgVerifiedIdentity {
+	return {
+		type: "cawg.social_media",
+		name,
+		username: github.login,
+		uri: github.url,
+		verifiedAt: github.verifiedAt,
+		provider: { id: "https://github.com", name: "GitHub" },
+	};
 }
 
 /**
@@ -112,46 +139,4 @@ function trainingEntries(
 				: { use: t.use },
 		]),
 	);
-}
-
-/**
- * Maps a profile's declared identities to CAWG verifiedIdentities.
- *
- * `name` is the author: the profile's display name, or for document
- * verification the legal name on the document. The account goes in
- * username, uri or address, and a social account's profile URL in uri.
- *
- * In ICA, `provider` is whoever verified the identity, not the platform it
- * lives on. Textotron doesn't verify what authors type into their profile,
- * so the provider always says so.
- */
-export function cawgIdentities(
-	profile: Pick<Profile, "displayName" | "verifiedIdentities">,
-	verifiedAt: string,
-): CawgVerifiedIdentity[] {
-	const provider = {
-		id: env.BETTER_AUTH_URL ?? APP_ID,
-		name: "Textotron (self-attested, not independently verified)",
-	};
-	return profile.verifiedIdentities.map((entry) => {
-		const base = {
-			type: entry.type,
-			name: profile.displayName,
-			verifiedAt,
-			provider,
-		};
-		switch (entry.type) {
-			case "cawg.web_site":
-			case "cawg.affiliation":
-				return { ...base, uri: entry.value };
-			case "cawg.social_media":
-				return entry.provider
-					? { ...base, username: entry.value, uri: entry.provider }
-					: { ...base, username: entry.value };
-			case "cawg.crypto_wallet":
-				return { ...base, address: entry.value };
-			default:
-				return { ...base, name: entry.value };
-		}
-	});
 }

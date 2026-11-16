@@ -11,10 +11,13 @@ export default async function EditProfilePage({
 	params: Promise<{ id: string }>;
 }) {
 	const { id } = await params;
-	const profile = await api.profile.byId({ id }).catch((error: unknown) => {
-		if (error instanceof TRPCError && error.code === "NOT_FOUND") notFound();
-		throw error;
-	});
+	const [profile, github] = await Promise.all([
+		api.profile.byId({ id }).catch((error: unknown) => {
+			if (error instanceof TRPCError && error.code === "NOT_FOUND") notFound();
+			throw error;
+		}),
+		api.profile.githubIdentity(),
+	]);
 
 	// Fill in any training categories added since the profile was saved.
 	const training = defaultTraining().map(
@@ -25,7 +28,7 @@ export default async function EditProfilePage({
 	return (
 		<div>
 			<h1 className="mb-6 text-2xl font-bold">{profile.displayName}</h1>
-			<ProfileForm id={id} initial={initial} />
+			<ProfileForm github={github} id={id} initial={initial} />
 		</div>
 	);
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { profileInputSchema } from "~/lib/profile";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 import { db } from "~/server/db";
+import { verifiedGitHubIdentity } from "~/server/github-identity";
 
 const idInput = z.object({ id: z.string() });
 
@@ -19,6 +20,11 @@ export const profileRouter = createTRPCRouter({
 			where: { userId: ctx.session.user.id },
 			orderBy: { createdAt: "asc" },
 		}),
+	),
+
+	/** The GitHub account texts are signed with, confirmed with GitHub now. */
+	githubIdentity: protectedProcedure.query(({ ctx }) =>
+		verifiedGitHubIdentity(ctx.session.user.id),
 	),
 
 	byId: protectedProcedure

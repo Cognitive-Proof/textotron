@@ -17,12 +17,13 @@ export default async function ProfilesPage() {
 				</Link>
 			</div>
 			<p className="mt-2 max-w-2xl text-stone-600">
-				A profile is who you sign as: your name, roles, declared identities and
-				AI training preferences.
+				A profile is who you sign as: your name, roles and AI training
+				preferences. Your CAWG identity is the GitHub account you sign in with.
 			</p>
 			{profiles.length === 0 ? (
 				<p className="mt-8 rounded-lg border border-dashed border-stone-300 p-8 text-center text-stone-600">
-					No profiles yet. Create one so your texts carry your identity.
+					No profiles yet. Create one so your texts carry your name and
+					preferences.
 				</p>
 			) : (
 				<ul className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -37,9 +38,6 @@ export default async function ProfilesPage() {
 									{profile.defaultRoles
 										.map((r) => CREATOR_ROLE_LABELS[r as CreatorRole] ?? r)
 										.join(", ") || "No roles"}
-									{" · "}
-									{profile.verifiedIdentities.length} identit
-									{profile.verifiedIdentities.length === 1 ? "y" : "ies"}
 								</p>
 							</Link>
 						</li>

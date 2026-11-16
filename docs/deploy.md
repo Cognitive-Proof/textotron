@@ -39,7 +39,7 @@ gcloud iam service-accounts create textotron-runtime --display-name="Textotron (
 gcloud iam service-accounts create textotron-deployer --display-name="Textotron (GitHub Actions deployer)" --project cognitive-proof-prod
 ```
 
-The deployer pushes images, deploys the service and makes it public (`run.admin`), and runs it as the runtime account:
+The deployer pushes images, deploys the service and makes it public (`run.admin`), and runs it as the runtime account. The organization only allows IAM members from its own domain, so `allUsers` can't be an invoker. Instead the workflow deploys with `--no-invoker-iam-check`, like the soft-binding server.
 
 ```bash
 gcloud projects add-iam-policy-binding cognitive-proof-prod --member=serviceAccount:textotron-deployer@cognitive-proof-prod.iam.gserviceaccount.com --role=roles/run.admin
@@ -63,13 +63,11 @@ gcloud run services add-iam-policy-binding c2pa-signing-service --region=northam
 
 Each command reads the value from standard input. Paste it, then press Ctrl-D.
 
-Sign-in uses a GitHub App (GitHub → Settings → Developer settings → GitHub Apps → New GitHub App):
+Sign-in uses a GitHub OAuth App (GitHub → Settings → Developer settings → OAuth Apps → New OAuth App), which also provides the CAWG identity:
 
 - **Homepage URL:** the app URL.
-- **Redirect URIs:** `<app URL>/api/auth/callback/github`, plus `http://localhost:3000/api/auth/callback/github` for local development. No wildcard matching, token expiry, installation authorization or device flow.
-- **Webhook:** inactive.
-- **Permissions:** only Account permissions → Email addresses: Read-only. better-auth reads the user's verified email.
-- **Where it can be installed:** any account, so anyone can sign in.
+- **Authorization callback URL:** `<app URL>/api/auth/callback/github`. An OAuth App has only one, so GitHub sign-in doesn't work on `localhost`; locally, set `PASSWORD_SIGN_IN=true` instead.
+- **Device flow:** off.
 
 Copy its Client ID, and generate a client secret. Google sign-in can be added the same way later, with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and the redirect URI `<app URL>/api/auth/callback/google`.
 

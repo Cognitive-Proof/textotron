@@ -71,7 +71,7 @@ jobs:
           region: ${{ vars.REGION }}
           flags: >-
             --service-account=${{ vars.RUNTIME_SERVICE_ACCOUNT }}
-            --allow-unauthenticated
+            --no-invoker-iam-check
             --port=3000
           env_vars: |
             BETTER_AUTH_URL=${{ vars.APP_URL }}

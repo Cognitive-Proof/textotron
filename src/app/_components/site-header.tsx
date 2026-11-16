@@ -10,9 +10,12 @@ export async function SiteHeader() {
 				<Link className="text-lg font-bold tracking-tight" href="/">
 					Text<span className="text-accent">o</span>tron
 				</Link>
-				<nav className="flex items-center gap-4 text-sm">
+				<nav className="flex items-center gap-3 text-sm whitespace-nowrap sm:gap-4">
 					<Link className="hover:text-accent" href="/verify">
 						Verify text
+					</Link>
+					<Link className="hover:text-accent" href="/verify/skill">
+						Verify skill
 					</Link>
 					{session ? (
 						<Link

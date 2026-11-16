@@ -39,7 +39,7 @@ gcloud iam service-accounts create textotron-runtime --display-name="Textotron (
 gcloud iam service-accounts create textotron-deployer --display-name="Textotron (GitHub Actions deployer)" --project cognitive-proof-prod
 ```
 
-The deployer pushes images, deploys the service and makes it public (`run.admin`), and runs it as the runtime account:
+The deployer pushes images, deploys the service and makes it public (`run.admin`), and runs it as the runtime account. The organization only allows IAM members from its own domain, so `allUsers` can't be an invoker. Instead the workflow deploys with `--no-invoker-iam-check`, like the soft-binding server.
 
 ```bash
 gcloud projects add-iam-policy-binding cognitive-proof-prod --member=serviceAccount:textotron-deployer@cognitive-proof-prod.iam.gserviceaccount.com --role=roles/run.admin

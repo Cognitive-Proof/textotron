@@ -9,11 +9,15 @@ import { SourceCard, type VerifiedSource } from "~/app/_components/source-card";
 import {
 	DIGITAL_SOURCE_TYPES,
 	type DocumentInput,
+	type DocumentKind,
 	documentInputSchema,
 	hasWatermarkCharacters,
 	type Ingredient,
 	MIN_SIGNABLE_CHARS,
+	parseSkillMd,
 	RELATIONSHIP_LABELS,
+	type SkillFile,
+	skillMdProblem,
 } from "~/lib/document";
 import { api } from "~/trpc/react";
 
@@ -21,9 +25,11 @@ const field =
 	"w-full rounded-md border border-stone-300 bg-white px-3 py-2 focus:border-accent focus:outline-none";
 
 export function Editor({
+	kind,
 	document: initial,
 	profiles,
 }: {
+	kind: DocumentKind;
 	document: DocumentInput & { id: string };
 	profiles: { id: string; displayName: string }[];
 }) {
@@ -102,7 +108,21 @@ export function Editor({
 		);
 	}
 
+	function updateFile(index: number, update: Partial<SkillFile>) {
+		change(
+			"files",
+			doc.files.map((f, n) => (n === index ? { ...f, ...update } : f)),
+		);
+	}
+
+	const isSkill = kind === "skill";
 	const length = [...doc.source].length;
+	const signProblem = isSkill
+		? skillMdProblem(doc.source)
+		: length < MIN_SIGNABLE_CHARS
+			? `Write at least ${MIN_SIGNABLE_CHARS} characters to sign.`
+			: null;
+	const skill = isSkill ? parseSkillMd(doc.source) : null;
 	const busy = save.isPending || sign.isPending || remove.isPending;
 
 	return (
@@ -112,7 +132,7 @@ export function Editor({
 					aria-label="Title"
 					className="w-full bg-transparent text-3xl font-bold focus:outline-none"
 					onChange={(e) => change("title", e.target.value)}
-					placeholder="Untitled"
+					placeholder={isSkill ? "Untitled skill" : "Untitled"}
 					value={doc.title}
 				/>
 
@@ -124,42 +144,126 @@ export function Editor({
 							onClick={() => setTab(t)}
 							type="button"
 						>
-							{t === "write" ? "Write" : "Preview"}
+							{t === "write" ? (isSkill ? "SKILL.md" : "Write") : "Preview"}
 						</button>
 					))}
 				</div>
 
 				<div className="mt-4 grid gap-6 xl:grid-cols-2">
 					<textarea
-						aria-label="Text"
+						aria-label={isSkill ? "SKILL.md" : "Text"}
 						className={`${tab === "write" ? "block" : "hidden"} focus:border-accent min-h-[60vh] w-full resize-y rounded-md border border-stone-300 bg-white p-4 font-mono text-sm leading-relaxed focus:outline-none xl:block`}
 						onChange={(e) => change("source", e.target.value)}
 						onPaste={(e) => {
+							if (isSkill) return;
 							const text = e.clipboardData.getData("text");
 							if (hasWatermarkCharacters(text)) verify.mutate({ text });
 						}}
-						placeholder="Write in Markdown…"
+						placeholder={
+							isSkill ? "SKILL.md, with front matter…" : "Write in Markdown…"
+						}
+						spellCheck={!isSkill}
 						value={doc.source}
 					/>
 					<div
 						className={`${tab === "preview" ? "block" : "hidden"} prose-text min-h-[60vh] rounded-md border border-stone-200 bg-white p-6 xl:block`}
 					>
+						{skill && (
+							<div className="not-prose mb-4 rounded-md bg-stone-50 p-3 font-sans text-sm">
+								<p className="font-mono font-semibold">
+									{skill.fields.name ?? "(no name)"}
+								</p>
+								<p className="text-stone-600">
+									{skill.fields.description ?? "(no description)"}
+								</p>
+							</div>
+						)}
 						{doc.source.trim() ? (
 							<MarkdownEncoder remarkPlugins={[remarkGfm]}>
-								{doc.source}
+								{skill ? skill.body : doc.source}
 							</MarkdownEncoder>
 						) : (
 							<p className="text-stone-400">The preview appears here.</p>
 						)}
 					</div>
 				</div>
+
+				{isSkill && (
+					<section className="mt-8">
+						<div className="flex items-center justify-between">
+							<h2 className="font-semibold">Other files</h2>
+							<button
+								className="rounded-md border border-stone-300 px-3 py-1 text-sm hover:border-stone-400"
+								onClick={() =>
+									change("files", [
+										...doc.files,
+										{
+											path: `scripts/file${doc.files.length + 1}.py`,
+											content: "",
+										},
+									])
+								}
+								type="button"
+							>
+								Add file
+							</button>
+						</div>
+						<p className="mt-1 text-sm text-stone-600">
+							Scripts, references and other files in the skill directory.
+							Signing records a digest of all of them in SKILL.md, so any later
+							change shows.
+						</p>
+						<div className="mt-3 space-y-3">
+							{doc.files.map((file, index) => (
+								<div
+									className="rounded-md border border-stone-200 bg-white p-3"
+									// biome-ignore lint/suspicious/noArrayIndexKey: paths change as you type, so they can't be keys.
+									key={index}
+								>
+									<div className="flex gap-2">
+										<input
+											aria-label="File path"
+											className={`${field} font-mono text-sm`}
+											onChange={(e) =>
+												updateFile(index, { path: e.target.value })
+											}
+											placeholder="scripts/run.py"
+											value={file.path}
+										/>
+										<button
+											className="rounded-md px-2 text-sm text-stone-500 hover:text-red-700"
+											onClick={() =>
+												change(
+													"files",
+													doc.files.filter((_, n) => n !== index),
+												)
+											}
+											type="button"
+										>
+											Remove
+										</button>
+									</div>
+									<textarea
+										aria-label={`Contents of ${file.path}`}
+										className="focus:border-accent mt-2 min-h-32 w-full resize-y rounded-md border border-stone-300 p-3 font-mono text-sm focus:outline-none"
+										onChange={(e) =>
+											updateFile(index, { content: e.target.value })
+										}
+										spellCheck={false}
+										value={file.content}
+									/>
+								</div>
+							))}
+						</div>
+					</section>
+				)}
 			</div>
 
 			<aside className="space-y-6">
 				<div className="space-y-2">
 					<button
 						className="bg-accent w-full rounded-md px-4 py-2 font-medium text-white hover:bg-teal-800 disabled:opacity-50"
-						disabled={busy || length < MIN_SIGNABLE_CHARS}
+						disabled={busy || signProblem !== null}
 						onClick={signText}
 						type="button"
 					>
@@ -173,10 +277,8 @@ export function Editor({
 					>
 						{save.isPending ? "Saving…" : dirty ? "Save draft" : "Saved"}
 					</button>
-					{length < MIN_SIGNABLE_CHARS && (
-						<p className="text-xs text-stone-500">
-							Write at least {MIN_SIGNABLE_CHARS} characters to sign.
-						</p>
+					{signProblem && (
+						<p className="text-xs text-stone-500">{signProblem}</p>
 					)}
 					{error && <p className="text-sm text-red-700">{error}</p>}
 				</div>
@@ -212,58 +314,60 @@ export function Editor({
 					</select>
 				</label>
 
-				<section>
-					<h2 className="text-sm font-semibold">Ingredients</h2>
-					<p className="text-xs text-stone-500">
-						Signed texts this one uses. Paste a quote from a signed page to add
-						it.
-					</p>
-					{doc.ingredients.length > 0 && (
-						<ul className="mt-2 space-y-2">
-							{doc.ingredients.map((ingredient, index) => (
-								<li
-									className="rounded-md border border-stone-200 bg-white p-2 text-sm"
-									key={ingredient.manifestId}
-								>
-									<p className="font-medium">{ingredient.title}</p>
-									<select
-										aria-label="Relationship"
-										className="mt-1 w-full rounded border border-stone-300 bg-white px-2 py-1 text-xs"
-										disabled={ingredient.relationship === "parentOf"}
-										onChange={(e) =>
-											updateIngredient(index, {
-												relationship: e.target
-													.value as Ingredient["relationship"],
-											})
-										}
-										value={ingredient.relationship}
+				{!isSkill && (
+					<section>
+						<h2 className="text-sm font-semibold">Ingredients</h2>
+						<p className="text-xs text-stone-500">
+							Signed texts this one uses. Paste a quote from a signed page to
+							add it.
+						</p>
+						{doc.ingredients.length > 0 && (
+							<ul className="mt-2 space-y-2">
+								{doc.ingredients.map((ingredient, index) => (
+									<li
+										className="rounded-md border border-stone-200 bg-white p-2 text-sm"
+										key={ingredient.manifestId}
 									>
-										{(ingredient.relationship === "parentOf"
-											? (["parentOf"] as const)
-											: (["componentOf", "inputTo"] as const)
-										).map((r) => (
-											<option key={r} value={r}>
-												{RELATIONSHIP_LABELS[r]}
-											</option>
-										))}
-									</select>
-									<button
-										className="mt-1 text-xs text-stone-500 hover:text-red-700"
-										onClick={() =>
-											change(
-												"ingredients",
-												doc.ingredients.filter((_, n) => n !== index),
-											)
-										}
-										type="button"
-									>
-										Remove
-									</button>
-								</li>
-							))}
-						</ul>
-					)}
-				</section>
+										<p className="font-medium">{ingredient.title}</p>
+										<select
+											aria-label="Relationship"
+											className="mt-1 w-full rounded border border-stone-300 bg-white px-2 py-1 text-xs"
+											disabled={ingredient.relationship === "parentOf"}
+											onChange={(e) =>
+												updateIngredient(index, {
+													relationship: e.target
+														.value as Ingredient["relationship"],
+												})
+											}
+											value={ingredient.relationship}
+										>
+											{(ingredient.relationship === "parentOf"
+												? (["parentOf"] as const)
+												: (["componentOf", "inputTo"] as const)
+											).map((r) => (
+												<option key={r} value={r}>
+													{RELATIONSHIP_LABELS[r]}
+												</option>
+											))}
+										</select>
+										<button
+											className="mt-1 text-xs text-stone-500 hover:text-red-700"
+											onClick={() =>
+												change(
+													"ingredients",
+													doc.ingredients.filter((_, n) => n !== index),
+												)
+											}
+											type="button"
+										>
+											Remove
+										</button>
+									</li>
+								))}
+							</ul>
+						)}
+					</section>
+				)}
 
 				{verify.isPending && (
 					<p className="text-sm text-stone-500">Checking the pasted text…</p>

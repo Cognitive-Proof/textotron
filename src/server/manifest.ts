@@ -1,11 +1,12 @@
 import "server-only";
 
 import type { Document, Profile } from "@prisma/client";
-
+import { parseSkillMd } from "~/lib/document";
 import type { GitHubIdentity } from "~/server/github-identity";
 import type {
 	CawgVerifiedIdentity,
 	SignRequest,
+	SkillSignRequest,
 } from "~/server/signing-service";
 
 /** Who is signing, for the CAWG identity assertion. */
@@ -55,6 +56,56 @@ export function buildSignRequest(
 				i.relationship as SignRequest["ingredients"][number]["relationship"],
 			title: i.title,
 		})),
+	};
+	if (signer.github) {
+		request.identity = {
+			verifiedIdentities: [githubIdentity(signer.name, signer.github)],
+			roles: profile?.defaultRoles ?? ["cawg.creator"],
+		};
+	}
+	return request;
+}
+
+/**
+ * Builds the request to sign an Agent Skill: SKILL.md (the document's
+ * source) and its other files, with the same actions, training preferences
+ * and identity as a text. Skills take no ingredients.
+ */
+export function buildSkillSignRequest(
+	document: Document,
+	profile: Profile | null,
+	signer: Signer,
+): SkillSignRequest {
+	const name = parseSkillMd(document.source).fields.name;
+	const assertions: SignRequest["manifest"]["assertions"] = [
+		{
+			label: "c2pa.actions.v2",
+			data: {
+				actions: [
+					{
+						action: "c2pa.created",
+						softwareAgent: { name: "Textotron" },
+						digitalSourceType: document.digitalSourceType,
+					},
+				],
+			},
+		},
+	];
+	if (profile) {
+		assertions.push({
+			label: "cawg.training-mining",
+			data: { entries: trainingEntries(profile) },
+		});
+	}
+
+	const request: SkillSignRequest = {
+		skillMd: document.source,
+		files: document.files.map((f) => ({ path: f.path, content: f.content })),
+		manifest: {
+			title: name || document.title || "Untitled skill",
+			claim_generator_info: [{ name: "Textotron" }],
+			assertions,
+		},
 	};
 	if (signer.github) {
 		request.identity = {

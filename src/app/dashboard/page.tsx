@@ -38,7 +38,14 @@ export default async function TextsPage() {
 								className="flex items-center justify-between px-4 py-3 hover:bg-stone-50"
 								href={`/dashboard/texts/${text.id}`}
 							>
-								<span className="font-medium">{text.title || "Untitled"}</span>
+								<span className="font-medium">
+									{text.title || "Untitled"}
+									{text.kind === "skill" && (
+										<span className="ml-2 rounded bg-stone-100 px-1.5 py-0.5 font-mono text-xs text-stone-600">
+											skill
+										</span>
+									)}
+								</span>
 								<span className="text-sm text-stone-500">
 									{text.signedAt ? (
 										<span className="bg-accent-soft rounded px-2 py-0.5 text-teal-900">

@@ -9,6 +9,7 @@ import remarkGfm from "remark-gfm";
 import { SiteHeader } from "~/app/_components/site-header";
 import { RELATIONSHIP_LABELS, type Relationship } from "~/lib/document";
 import { api } from "~/trpc/server";
+import { PublishedSkill } from "./published-skill";
 
 type Params = { params: Promise<{ manifestId: string }> };
 
@@ -34,6 +35,22 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 export default async function PublishedTextPage({ params }: Params) {
 	const text = await loadPublished((await params).manifestId);
 
+	if (text.skill) {
+		return (
+			<>
+				<SiteHeader />
+				<PublishedSkill
+					author={text.author}
+					manifestId={text.manifestId}
+					manifestUrl={text.manifestUrl}
+					signedAt={text.signedAt}
+					signedText={text.signedText}
+					skill={text.skill}
+				/>
+			</>
+		);
+	}
+
 	return (
 		<>
 			<SiteHeader />
@@ -41,7 +58,7 @@ export default async function PublishedTextPage({ params }: Params) {
 				<article className="prose-text min-w-0">
 					<MarkdownEncoder
 						remarkPlugins={[remarkGfm]}
-						text={text.watermarkValue}
+						text={text.watermarkValue ?? undefined}
 					>
 						{text.signedText}
 					</MarkdownEncoder>

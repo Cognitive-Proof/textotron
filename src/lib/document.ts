@@ -36,6 +36,37 @@ export const ingredientSchema = z.object({
 });
 export type Ingredient = z.infer<typeof ingredientSchema>;
 
+/** Skill file paths: relative, `/`-separated, and inside the skill. */
+export function skillPathProblem(path: string): string | null {
+	if (!path || path.startsWith("/") || path.endsWith("/")) {
+		return "must be a relative file path";
+	}
+	if (path.includes("\\")) return "use / as the separator";
+	if (path === "SKILL.md") return "SKILL.md is the main text";
+	if (path.split("/").some((p) => p === "" || p === "." || p === "..")) {
+		return "must not contain empty, . or .. segments";
+	}
+	if (path === ".git" || path.startsWith(".git/")) {
+		return ".git is not part of a skill";
+	}
+	return null;
+}
+
+export const skillFileSchema = z.object({
+	path: z
+		.string()
+		.trim()
+		.min(1)
+		.max(300)
+		.superRefine((path, ctx) => {
+			const problem = skillPathProblem(path);
+			if (problem)
+				ctx.addIssue({ code: "custom", message: `${path}: ${problem}` });
+		}),
+	content: z.string().max(1024 * 1024),
+});
+export type SkillFile = z.infer<typeof skillFileSchema>;
+
 export const documentInputSchema = z.object({
 	title: z.string().trim().max(300),
 	format: z.enum(["markdown", "text"]),
@@ -53,8 +84,85 @@ export const documentInputSchema = z.object({
 			(list) => new Set(list.map((i) => i.manifestId)).size === list.length,
 			"Each ingredient can only be added once",
 		),
+	files: z
+		.array(skillFileSchema)
+		.max(200)
+		.refine(
+			(list) => new Set(list.map((f) => f.path)).size === list.length,
+			"Each file path can only be used once",
+		),
 });
 export type DocumentInput = z.infer<typeof documentInputSchema>;
+
+export const DOCUMENT_KINDS = ["text", "skill"] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+
+/** The SKILL.md a new skill starts from. */
+export const SKILL_TEMPLATE = `---
+name: my-skill
+description: What this skill does, and when an agent should use it.
+---
+
+# My Skill
+
+Instructions for the agent.
+`;
+
+const BEGIN = "-----BEGIN C2PA MANIFEST-----";
+
+/** A SKILL.md split into its front matter fields and body. */
+export function parseSkillMd(source: string): {
+	fields: Record<string, string>;
+	body: string;
+	frontMatter: string | null;
+} {
+	const text = source.replace(/\r\n/g, "\n");
+	// The closing fence is a line of its own, so the dashes in a manifest line
+	// (`# -----BEGIN C2PA MANIFEST-----`) do not end the front matter.
+	const match = /^---\n(?:([\s\S]*?)\n)?---(?:\n|$)/.exec(text);
+	if (!match) return { fields: {}, body: text, frontMatter: null };
+	const frontMatter = match[1] ?? "";
+	const fields: Record<string, string> = {};
+	for (const line of frontMatter.split("\n")) {
+		const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
+		if (field?.[1] && field[2] !== undefined) {
+			fields[field[1]] = field[2].replace(/^["']|["']$/g, "");
+		}
+	}
+	return { fields, body: text.slice(match[0].length), frontMatter };
+}
+
+/** Problems that stop a SKILL.md from being signed, or null. */
+export function skillMdProblem(source: string): string | null {
+	const { fields, frontMatter } = parseSkillMd(source);
+	if (frontMatter === null) {
+		return "SKILL.md needs front matter between --- lines.";
+	}
+	if (!fields.name || !fields.description) {
+		return "The front matter needs a name and a description.";
+	}
+	if (source.includes(BEGIN) || frontMatter.includes("directory-digest:")) {
+		return "Remove the C2PA manifest line and directory-digest; signing adds them.";
+	}
+	return null;
+}
+
+/**
+ * A signed SKILL.md made editable again: without the manifest line and the
+ * directory digest that signing added.
+ */
+export function unsignSkillMd(signed: string): string {
+	const lines = signed.split("\n").filter((line) => !line.includes(BEGIN));
+	const kept = lines.filter((line) => !/^\s+directory-digest:/.test(line));
+	// Drop a metadata: key that only held the digest.
+	return kept
+		.filter((line, i) => {
+			if (line !== "metadata:") return true;
+			const next = kept[i + 1] ?? "";
+			return /^\s+\S/.test(next);
+		})
+		.join("\n");
+}
 
 /** Text needs this many characters to hold one complete watermark. */
 export const MIN_SIGNABLE_CHARS = 47;

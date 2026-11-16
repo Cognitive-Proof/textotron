@@ -55,6 +55,21 @@ export interface SignResponse {
 	}[];
 }
 
+export interface SkillSignRequest {
+	skillMd: string;
+	files: { path: string; content: string }[];
+	manifest: SignRequest["manifest"];
+	identity?: SignRequest["identity"];
+}
+
+export interface SkillSignResponse {
+	/** The signed SKILL.md; the other files are unchanged. */
+	skillMd: string;
+	directoryDigest: string;
+	manifestId: string;
+	manifestUrl: string;
+}
+
 export type SourceStatus = "found" | "manifestNotFound" | "originalNotFound";
 
 export interface VerifiedSource {
@@ -118,6 +133,12 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 
 export function signText(request: SignRequest): Promise<SignResponse> {
 	return post("/v1/sign", request);
+}
+
+export function signSkill(
+	request: SkillSignRequest,
+): Promise<SkillSignResponse> {
+	return post("/v1/sign-skill", request);
 }
 
 export function verifyText(text: string): Promise<VerifyResponse> {

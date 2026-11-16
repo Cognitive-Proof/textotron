@@ -101,29 +101,42 @@ type TrainingPreference {
   constraintInfo String
 }
 
-/// A text, from draft to signed. Signed documents are immutable: editing
-/// one starts a new draft with the signed version as its parent ingredient.
+/// A text or an Agent Skill, from draft to signed. Signed documents are
+/// immutable: editing one starts a new draft with the signed version as its
+/// parent ingredient.
 model Document {
   id                String       @id @default(auto()) @map("_id") @db.ObjectId
   userId            String
   profileId         String?      @db.ObjectId
+  /// "skill" for an Agent Skill; null (older documents) or "text" otherwise.
+  kind              String?
   title             String
   format            String // "markdown" | "text"
   source            String
   digitalSourceType String
   ingredients       Ingredient[]
+  /// A skill's files besides SKILL.md, whose source is `source`.
+  files             SkillFile[]
   /// Set once signed.
   signedText        String?
   manifestId        String?
   manifestUrl       String?
   originalUrl       String?
   watermarkValue    String?
+  /// A signed skill's metadata.directory-digest.
+  directoryDigest   String?
   signedAt          DateTime?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
   @@index([userId])
   @@index([manifestId])
+}
+
+/// A file in a skill directory, such as scripts/run.py.
+type SkillFile {
+  path    String
+  content String
 }
 
 /// An earlier signed text this document uses.

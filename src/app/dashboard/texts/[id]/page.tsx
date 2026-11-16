@@ -16,11 +16,15 @@ export default async function TextPage({
 		throw error;
 	});
 
+	const kind = document.kind === "skill" ? "skill" : "text";
 	if (document.manifestId && document.signedText) {
 		return (
 			<SignedText
 				document={{
 					id: document.id,
+					kind,
+					files: document.files,
+					directoryDigest: document.directoryDigest,
 					title: document.title,
 					signedText: document.signedText,
 					manifestId: document.manifestId,
@@ -51,7 +55,9 @@ export default async function TextPage({
 						| "componentOf"
 						| "inputTo",
 				})),
+				files: document.files,
 			}}
+			kind={kind}
 			profiles={profiles.map((p) => ({ id: p.id, displayName: p.displayName }))}
 		/>
 	);

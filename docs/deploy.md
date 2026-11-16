@@ -155,7 +155,7 @@ Textotron needs the signing service's ingredients, CAWG identity and `/v1/verify
 
 ## Deploying
 
-Push to `main`, or run the workflow by hand:
+Until `WIF_PROVIDER` is set (step 5), the deploy job is skipped and only typecheck and lint run. After that, push to `main`, or run the workflow by hand:
 
 ```bash
 gh workflow run release.yaml --repo Cognitive-Proof/textotron --ref main

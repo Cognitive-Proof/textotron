@@ -36,7 +36,8 @@ jobs:
     name: Build and deploy to Cloud Run
     runs-on: ubuntu-latest
     needs: ci
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Skipped until the repository variables from docs/deploy.md are set.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WIF_PROVIDER != ''
     permissions:
       contents: read
       id-token: write

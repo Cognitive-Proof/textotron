@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { SiteHeader } from "~/app/_components/site-header";
 import { VerifyPanel } from "./verify-panel";
 
@@ -13,6 +15,13 @@ export default function VerifyPage() {
 					Paste text copied from a signed page. Textotron finds the watermarks
 					in it, checks each source&apos;s Content Credentials, and shows
 					whether each quote still matches the signed original.
+				</p>
+				<p className="mt-2 text-sm text-stone-600">
+					Checking an Agent Skill?{" "}
+					<Link className="text-accent underline" href="/verify/skill">
+						Verify a skill
+					</Link>
+					.
 				</p>
 				<VerifyPanel />
 			</main>

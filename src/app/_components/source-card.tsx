@@ -16,16 +16,15 @@ interface IdentitySummary {
 }
 
 /**
- * "@handle on Mastodon", "example.com", "Jane Doe". Textotron puts the
- * platform or organization in `name` and the account in username, uri or
- * address.
+ * "Jane Doe (@jane)", "Jane Doe (https://example.com)", "Jane Doe". `name` is
+ * the author; the account is the username, uri or address.
  */
 function identityLabel(
 	v: NonNullable<IdentitySummary["verifiedIdentities"]>[number],
 ): string | undefined {
 	const account = v.username ?? v.uri ?? v.address;
-	if (account && v.name) return `${account} on ${v.name}`;
-	return account ?? v.name;
+	if (account && v.name) return `${v.name} (${account})`;
+	return v.name ?? account;
 }
 
 /** Plain-language verdict for one source. */

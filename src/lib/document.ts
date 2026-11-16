@@ -1,3 +1,4 @@
+import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 /** IPTC digital source types offered for a new text. */
@@ -110,26 +111,66 @@ Instructions for the agent.
 
 const BEGIN = "-----BEGIN C2PA MANIFEST-----";
 
+/**
+ * A SKILL.md as signed: LF line endings, with no byte order mark or blank
+ * lines before the opening `---`, which must be its first bytes.
+ */
+export function normalizeSkillMd(source: string): string {
+	return source
+		.replace(/^\uFEFF/, "")
+		.replace(/\r\n?/g, "\n")
+		.replace(/^\s+(?=---)/, "");
+}
+
 /** A SKILL.md split into its front matter fields and body. */
 export function parseSkillMd(source: string): {
 	fields: Record<string, string>;
 	body: string;
 	frontMatter: string | null;
 } {
-	const text = source.replace(/\r\n/g, "\n");
+	const text = normalizeSkillMd(source);
+	const open = /^---[ \t]*\n/.exec(text);
+	if (!open) return { fields: {}, body: text, frontMatter: null };
+	const rest = text.slice(open[0].length);
 	// The closing fence is a line of its own, so the dashes in a manifest line
 	// (`# -----BEGIN C2PA MANIFEST-----`) do not end the front matter.
-	const match = /^---\n(?:([\s\S]*?)\n)?---(?:\n|$)/.exec(text);
-	if (!match) return { fields: {}, body: text, frontMatter: null };
-	const frontMatter = match[1] ?? "";
+	const close = /^---[ \t]*(?:\n|$)/m.exec(rest);
+	if (!close) return { fields: {}, body: text, frontMatter: null };
+	const frontMatter = rest.slice(0, close.index).replace(/\n$/, "");
+	return {
+		fields: frontMatterFields(frontMatter),
+		body: rest.slice(close.index + close[0].length),
+		frontMatter,
+	};
+}
+
+/**
+ * The front matter's top-level string fields. YAML handles quoted and
+ * multi-line (`description: >`) values; front matter that is not valid YAML
+ * falls back to reading `key: value` lines.
+ */
+function frontMatterFields(frontMatter: string): Record<string, string> {
 	const fields: Record<string, string> = {};
-	for (const line of frontMatter.split("\n")) {
-		const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
-		if (field?.[1] && field[2] !== undefined) {
-			fields[field[1]] = field[2].replace(/^["']|["']$/g, "");
+	try {
+		const parsed: unknown = parseYaml(frontMatter);
+		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+			for (const [key, value] of Object.entries(parsed)) {
+				if (typeof value === "string") fields[key] = value.trim();
+				else if (typeof value === "number" || typeof value === "boolean") {
+					fields[key] = String(value);
+				}
+			}
 		}
+		return fields;
+	} catch {
+		for (const line of frontMatter.split("\n")) {
+			const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
+			if (field?.[1] && field[2] !== undefined) {
+				fields[field[1]] = field[2].trim().replace(/^["']|["']$/g, "");
+			}
+		}
+		return fields;
 	}
-	return { fields, body: text.slice(match[0].length), frontMatter };
 }
 
 /** Problems that stop a SKILL.md from being signed, or null. */

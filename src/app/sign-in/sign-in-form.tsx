@@ -4,8 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { authClient } from "~/server/better-auth/client";
+import type { SocialProvider } from "~/server/better-auth/config";
 
-export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
+const PROVIDER_LABELS: Record<SocialProvider, string> = {
+	github: "GitHub",
+	google: "Google",
+};
+
+export function SignInForm({ providers }: { providers: SocialProvider[] }) {
 	const router = useRouter();
 	const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
 	const [name, setName] = useState("");
@@ -31,14 +37,17 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
 		router.refresh();
 	}
 
-	async function google() {
+	async function social(provider: SocialProvider) {
 		setError(null);
 		const result = await authClient.signIn.social({
-			provider: "google",
+			provider,
 			callbackURL: "/dashboard",
 		});
-		if (result.error)
-			setError(result.error.message ?? "Google sign-in failed.");
+		if (result.error) {
+			setError(
+				result.error.message ?? `${PROVIDER_LABELS[provider]} sign-in failed.`,
+			);
+		}
 	}
 
 	const input =
@@ -50,21 +59,26 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
 				{mode === "signIn" ? "Sign in" : "Create an account"}
 			</h1>
 
-			{googleEnabled && (
+			{providers.length > 0 && (
 				<>
-					<button
-						className="mt-6 w-full rounded-md border border-stone-300 bg-white px-3 py-2 font-medium hover:border-stone-400"
-						onClick={google}
-						type="button"
-					>
-						Continue with Google
-					</button>
+					<div className="mt-6 space-y-2">
+						{providers.map((provider) => (
+							<button
+								className="w-full rounded-md border border-stone-300 bg-white px-3 py-2 font-medium hover:border-stone-400"
+								key={provider}
+								onClick={() => social(provider)}
+								type="button"
+							>
+								Continue with {PROVIDER_LABELS[provider]}
+							</button>
+						))}
+					</div>
 					<p className="my-4 text-center text-sm text-stone-500">or</p>
 				</>
 			)}
 
 			<form
-				className={googleEnabled ? "space-y-3" : "mt-6 space-y-3"}
+				className={providers.length > 0 ? "space-y-3" : "mt-6 space-y-3"}
 				onSubmit={submit}
 			>
 				{mode === "signUp" && (

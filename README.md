@@ -65,14 +65,15 @@ Run [c2pa-signing-service-rust](https://github.com/Cognitive-Proof/c2pa-signing-
 
 ### Environment variables
 
-| Variable                                    | Notes                                                                                                                             |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET`                        | Session secret. Required in production.                                                                                           |
-| `BETTER_AUTH_URL`                           | Public URL of the app. Required in production. Also used as the `provider.id` in identity credentials.                            |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google sign-in. The redirect URI is `<app URL>/api/auth/callback/google`. When unset, only email and password sign-in is offered. |
-| `DATABASE_URL`                              | MongoDB connection string.                                                                                                        |
-| `SIGNING_SERVICE_URL`                       | Base URL of the signing service.                                                                                                  |
-| `SIGNING_SERVICE_AUTH`                      | `google` (default) sends a Google ID token audienced to `SIGNING_SERVICE_URL`. `none` is for a local service.                     |
+| Variable                                    | Notes                                                                                                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                        | Session secret. Required in production.                                                                                                                                         |
+| `BETTER_AUTH_URL`                           | Public URL of the app. Required in production. Also used as the `provider.id` in identity credentials.                                                                          |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub sign-in, from a GitHub App (see docs/deploy.md). The redirect URI is `<app URL>/api/auth/callback/github`.                                                               |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. The redirect URI is `<app URL>/api/auth/callback/google`. Each provider is offered only when both its values are set; email and password always works. |
+| `DATABASE_URL`                              | MongoDB connection string.                                                                                                                                                      |
+| `SIGNING_SERVICE_URL`                       | Base URL of the signing service.                                                                                                                                                |
+| `SIGNING_SERVICE_AUTH`                      | `google` (default) sends a Google ID token audienced to `SIGNING_SERVICE_URL`. `none` is for a local service.                                                                   |
 
 ## Scripts
 

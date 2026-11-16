@@ -36,7 +36,8 @@ jobs:
     name: Build and deploy to Cloud Run
     runs-on: ubuntu-latest
     needs: ci
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Skipped until the repository variables from docs/deploy.md are set.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WIF_PROVIDER != ''
     permissions:
       contents: read
       id-token: write
@@ -79,5 +80,5 @@ jobs:
           secrets: |
             BETTER_AUTH_SECRET=textotron-better-auth-secret:latest
             DATABASE_URL=textotron-database-url:latest
-            GOOGLE_CLIENT_ID=textotron-google-client-id:latest
-            GOOGLE_CLIENT_SECRET=textotron-google-client-secret:latest
+            GITHUB_CLIENT_ID=textotron-github-client-id:latest
+            GITHUB_CLIENT_SECRET=textotron-github-client-secret:latest

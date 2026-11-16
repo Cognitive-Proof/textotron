@@ -87,18 +87,14 @@ for s in textotron-better-auth-secret textotron-database-url textotron-google-cl
 
 ## 4. Workload Identity Federation
 
-GitHub Actions signs in as the deployer account, but only for runs in `Cognitive-Proof/textotron`. If the project already has a `github-actions` pool, skip the first command.
+GitHub Actions signs in as the deployer account, but only for runs in `Cognitive-Proof/textotron`. The provider lives in the project's existing `github` pool, beside the other repositories' providers.
 
 ```bash
-gcloud iam workload-identity-pools create github-actions --location=global --display-name="GitHub Actions" --project cognitive-proof-prod
+gcloud iam workload-identity-pools providers create-oidc textotron-repo --location=global --workload-identity-pool=github --display-name="Cognitive-Proof/textotron" --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository --attribute-condition="assertion.repository=='Cognitive-Proof/textotron'" --project cognitive-proof-prod
 ```
 
 ```bash
-gcloud iam workload-identity-pools providers create-oidc textotron-repo --location=global --workload-identity-pool=github-actions --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository --attribute-condition="assertion.repository=='Cognitive-Proof/textotron'" --project cognitive-proof-prod
-```
-
-```bash
-gcloud iam service-accounts add-iam-policy-binding textotron-deployer@cognitive-proof-prod.iam.gserviceaccount.com --role=roles/iam.workloadIdentityUser --member="principalSet://iam.googleapis.com/projects/171583391310/locations/global/workloadIdentityPools/github-actions/attribute.repository/Cognitive-Proof/textotron" --project cognitive-proof-prod
+gcloud iam service-accounts add-iam-policy-binding textotron-deployer@cognitive-proof-prod.iam.gserviceaccount.com --role=roles/iam.workloadIdentityUser --member="principalSet://iam.googleapis.com/projects/171583391310/locations/global/workloadIdentityPools/github/attribute.repository/Cognitive-Proof/textotron" --project cognitive-proof-prod
 ```
 
 ## 5. Repository variables
@@ -122,7 +118,7 @@ gh variable set DOCKER_LOCATION --repo Cognitive-Proof/textotron --body northame
 ```
 
 ```bash
-gh variable set WIF_PROVIDER --repo Cognitive-Proof/textotron --body projects/171583391310/locations/global/workloadIdentityPools/github-actions/providers/textotron-repo
+gh variable set WIF_PROVIDER --repo Cognitive-Proof/textotron --body projects/171583391310/locations/global/workloadIdentityPools/github/providers/textotron-repo
 ```
 
 ```bash
@@ -152,6 +148,20 @@ npx prisma db push
 ## 7. The signing service
 
 Textotron needs the signing service's ingredients, CAWG identity and `/v1/verify` (c2pa-signing-service-rust `main` from 2026-11-14 or later), deployed with `STORE_ORIGINALS_ENABLED=true` and a `CAWG_ICA_ISSUER_KEY`. See that repository's README.
+
+As of 2026-11-16 it runs `9346e2f` (revision `c2pa-signing-service-00003`), with the issuer key in the secret `c2pa-cawg-ica-issuer-key`. `gcloud run deploy --source` doesn't work in this project, because Cloud Build's default service account can't read the uploaded source. So build the image locally and deploy it, from a checkout of c2pa-signing-service-rust:
+
+```bash
+docker build --platform linux/amd64 -t northamerica-northeast2-docker.pkg.dev/cognitive-proof-prod/cloud-run-source-deploy/c2pa-signing-service:$(git rev-parse --short HEAD) .
+```
+
+```bash
+docker push northamerica-northeast2-docker.pkg.dev/cognitive-proof-prod/cloud-run-source-deploy/c2pa-signing-service:$(git rev-parse --short HEAD)
+```
+
+```bash
+gcloud run deploy c2pa-signing-service --image northamerica-northeast2-docker.pkg.dev/cognitive-proof-prod/cloud-run-source-deploy/c2pa-signing-service:$(git rev-parse --short HEAD) --region northamerica-northeast2 --project cognitive-proof-prod
+```
 
 ## Deploying
 

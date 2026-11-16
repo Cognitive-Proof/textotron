@@ -137,10 +137,10 @@ export function ProfileForm({
 			<section>
 				<h2 className="font-semibold">Identities</h2>
 				<p className="text-sm text-stone-600">
-					Where else you can be found. These go into a CAWG identity assertion
-					when you sign. Textotron doesn&apos;t check them, and the credential
-					says they are self-attested. Without any, texts are signed without a
-					CAWG identity.
+					Where else you can be found, under your display name. These go into a
+					CAWG identity assertion when you sign. Textotron doesn&apos;t check
+					them, and the credential says they are self-attested. Without any,
+					texts are signed without a CAWG identity.
 				</p>
 				<div className="mt-3 space-y-3">
 					{profile.verifiedIdentities.map((identity, index) => {
@@ -153,11 +153,16 @@ export function ProfileForm({
 								<select
 									aria-label="Identity type"
 									className={input}
-									onChange={(e) =>
+									onChange={(e) => {
+										const type = e.target.value as VerifiedIdentityType;
 										setIdentity(index, {
-											type: e.target.value as VerifiedIdentityType,
-										})
-									}
+											type,
+											// Only some types have a second field.
+											provider: VERIFIED_IDENTITY_FIELD_LABELS[type].provider
+												? identity.provider
+												: "",
+										});
+									}}
 									value={identity.type}
 								>
 									{VERIFIED_IDENTITY_TYPES.map((type) => (
@@ -167,24 +172,26 @@ export function ProfileForm({
 									))}
 								</select>
 								<input
-									aria-label={labels.provider}
-									className={input}
-									onChange={(e) =>
-										setIdentity(index, { provider: e.target.value })
-									}
-									placeholder={labels.provider}
-									value={identity.provider}
-								/>
-								<input
 									aria-label={labels.value}
-									className={input}
+									className={`${input} ${labels.provider ? "" : "sm:col-span-2"}`}
 									onChange={(e) =>
 										setIdentity(index, { value: e.target.value })
 									}
-									placeholder={labels.value}
-									title={labels.valueHint}
+									placeholder={`${labels.value} (${labels.valueHint})`}
 									value={identity.value}
 								/>
+								{labels.provider && (
+									<input
+										aria-label={labels.provider}
+										className={input}
+										onChange={(e) =>
+											setIdentity(index, { provider: e.target.value })
+										}
+										placeholder={labels.provider}
+										type="url"
+										value={identity.provider}
+									/>
+								)}
 								<button
 									className="rounded-md px-2 text-sm text-stone-500 hover:text-red-700"
 									onClick={() =>

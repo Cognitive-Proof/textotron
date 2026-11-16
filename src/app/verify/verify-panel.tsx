@@ -1,8 +1,14 @@
 "use client";
 
+import "c2pa-react-component/style.css";
+import "c2pa-react-cawg-component/style.css";
+
+import { CAWGManifest } from "c2pa-react-cawg-component";
+import { C2paManifest } from "c2pa-react-component";
 import { useState } from "react";
 
 import { SourceCard } from "~/app/_components/source-card";
+import { toDisplayOutcome } from "~/lib/display-outcome";
 import { hasWatermarkCharacters } from "~/lib/document";
 import { api } from "~/trpc/react";
 
@@ -47,9 +53,20 @@ export function VerifyPanel() {
 								{result.sources.length} signed source
 								{result.sources.length === 1 ? "" : "s"}
 							</h2>
-							{result.sources.map((source) => (
-								<SourceCard key={source.manifestId} source={source} />
-							))}
+							{result.sources.map((source) => {
+								const outcome = toDisplayOutcome(source.report);
+								return (
+									<SourceCard key={source.manifestId} source={source}>
+										{outcome && (
+											<C2paManifest
+												level={3}
+												manifest={outcome}
+												plugin={[CAWGManifest]}
+											/>
+										)}
+									</SourceCard>
+								);
+							})}
 						</>
 					)}
 				</section>

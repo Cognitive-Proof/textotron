@@ -35,7 +35,13 @@ export function buildSignRequest(
 		// Verifying excerpts and using this text as an ingredient both need
 		// the original.
 		storeOriginal: true,
-		manifest: { title: document.title || "Untitled", assertions },
+		manifest: {
+			title: document.title || "Untitled",
+			// Shown as the generator in C2PA viewers. Without it the signing
+			// service names itself.
+			claim_generator_info: [{ name: "Textotron" }],
+			assertions,
+		},
 		ingredients: document.ingredients.map((i) => ({
 			manifestId: i.manifestId,
 			relationship:
@@ -111,13 +117,16 @@ function trainingEntries(
 /**
  * Maps a profile's declared identities to CAWG verifiedIdentities.
  *
+ * `name` is the author: the profile's display name, or for document
+ * verification the legal name on the document. The account goes in
+ * username, uri or address, and a social account's profile URL in uri.
+ *
  * In ICA, `provider` is whoever verified the identity, not the platform it
  * lives on. Textotron doesn't verify what authors type into their profile,
- * so the provider always says so; the platform or organization goes in
- * `name` instead.
+ * so the provider always says so.
  */
 export function cawgIdentities(
-	profile: Pick<Profile, "verifiedIdentities">,
+	profile: Pick<Profile, "displayName" | "verifiedIdentities">,
 	verifiedAt: string,
 ): CawgVerifiedIdentity[] {
 	const provider = {
@@ -125,15 +134,22 @@ export function cawgIdentities(
 		name: "Textotron (self-attested, not independently verified)",
 	};
 	return profile.verifiedIdentities.map((entry) => {
-		const base = { type: entry.type, verifiedAt, provider };
+		const base = {
+			type: entry.type,
+			name: profile.displayName,
+			verifiedAt,
+			provider,
+		};
 		switch (entry.type) {
 			case "cawg.web_site":
 			case "cawg.affiliation":
-				return { ...base, name: entry.provider, uri: entry.value };
+				return { ...base, uri: entry.value };
 			case "cawg.social_media":
-				return { ...base, name: entry.provider, username: entry.value };
+				return entry.provider
+					? { ...base, username: entry.value, uri: entry.provider }
+					: { ...base, username: entry.value };
 			case "cawg.crypto_wallet":
-				return { ...base, name: entry.provider, address: entry.value };
+				return { ...base, address: entry.value };
 			default:
 				return { ...base, name: entry.value };
 		}

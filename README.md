@@ -86,16 +86,15 @@ Run [c2pa-signing-service-rust](https://github.com/Cognitive-Proof/c2pa-signing-
 
 ## Deploying
 
-The Dockerfile builds a standalone Next.js image. On Cloud Run:
+Pushes to `main` deploy to Cloud Run in `cognitive-proof-prod` through `.github/workflows/release.yaml`, which typechecks, lints, builds the Dockerfile's standalone Next.js image, and deploys it with the service's configuration. The one-time setup (service accounts, secrets, Workload Identity Federation, repository variables and database indexes) is in [docs/deploy.md](docs/deploy.md).
 
-- **Signing service access:** the runtime service account needs `roles/run.invoker` on the signing service. Leave `SIGNING_SERVICE_AUTH` at `google`.
-- **Database:** for Firestore's MongoDB-compatible API, the service account needs `roles/datastore.indexAdmin` for `prisma db push` to create indexes. Writes avoid multi-document transactions: better-auth runs with `transaction: false`, and nested data uses composite types. Prisma's support for Firestore is still untested; try it against a Firestore database before going live.
+- **Signing service access:** the runtime service account needs `roles/run.invoker` on the signing service, and `SIGNING_SERVICE_AUTH` stays at `google`.
+- **Database:** Prisma works on Firestore's MongoDB-compatible API (tested 2026-11-15: sign-up, profiles, signing, public pages). Writes avoid multi-document transactions: better-auth runs with `transaction: false`, and nested data uses composite types. Creating indexes with `prisma db push` needs `roles/datastore.indexAdmin`; without the indexes, the app works, but the database doesn't enforce unique emails and session tokens.
 - **The signing service's issuer DID** must be in a verifier's `cawg_trust.trusted_ica_issuers` for identities to show as trusted. The signing service trusts its own issuer, so `/verify` shows them as valid.
 
 ## Known gaps
 
-- **react-markdown-encoder is vendored** as `vendor/react-markdown-encoder-7aa3337.tgz`, built from its `main`. The npm release `0.1.2` predates the repeated watermark and inline-text carrier, and the repo's version number hasn't been bumped. Publish it as `0.1.3` and depend on that instead.
 - **Markdown only.** Plain text renders as Markdown.
 - **Identities aren't verified.** Connecting accounts, WebAuthn device keys and trust registry enrollment, as in Mix-O-Tron, are later work.
 - **Short elements aren't watermarked.** Headings and list items under 47 characters carry no watermark, so they can't be traced on their own.
-- **The Docker image hasn't been built yet,** and the app hasn't been run on Firestore.
+- **Not deployed yet.** The image builds and runs for `linux/amd64`, and the app works on Firestore, but nothing has run on Cloud Run until the setup in [docs/deploy.md](docs/deploy.md) is done.

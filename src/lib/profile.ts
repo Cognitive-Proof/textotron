@@ -18,35 +18,41 @@ export const VERIFIED_IDENTITY_LABELS: Record<VerifiedIdentityType, string> = {
 	"cawg.document_verification": "Document verification",
 };
 
-/** What the provider/value fields mean for each identity type. */
+/**
+ * What a declared identity's fields mean for each type. `value` is the
+ * account itself; `provider` is a second, optional field, or `null` when the
+ * type has none. In CAWG terms (see cawgIdentities): the profile's display
+ * name is the identity's `name`, and these become its username, uri or
+ * address.
+ */
 export const VERIFIED_IDENTITY_FIELD_LABELS: Record<
 	VerifiedIdentityType,
-	{ provider: string; value: string; valueHint: string }
+	{ value: string; valueHint: string; provider: string | null }
 > = {
 	"cawg.web_site": {
-		provider: "Site name",
-		value: "URL",
-		valueHint: "The website whose domain identifies you.",
+		value: "Website URL",
+		valueHint: "https://example.com",
+		provider: null,
 	},
 	"cawg.social_media": {
-		provider: "Platform",
 		value: "Username",
-		valueHint: "e.g. Mastodon, @handle",
+		valueHint: "@handle",
+		provider: "Profile URL (optional)",
 	},
 	"cawg.affiliation": {
-		provider: "Organization",
 		value: "Organization URL",
-		valueHint: "Optional link to the organization.",
+		valueHint: "https://organization.example",
+		provider: null,
 	},
 	"cawg.crypto_wallet": {
-		provider: "Network",
 		value: "Wallet address",
-		valueHint: "e.g. Ethereum",
+		valueHint: "CAIP-10, e.g. eip155:1:0x…",
+		provider: null,
 	},
 	"cawg.document_verification": {
-		provider: "Verifying provider",
 		value: "Legal name",
-		valueHint: "The name on the verified document.",
+		valueHint: "The name on the verified document",
+		provider: null,
 	},
 };
 

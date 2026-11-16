@@ -4,11 +4,9 @@ WORKDIR /app
 RUN apk add --no-cache openssl
 # Match the npm version the lockfile was generated with (see "packageManager").
 RUN npm install -g npm@11.12.1
-# postinstall runs `prisma generate`, and react-markdown-encoder is a vendored
-# tarball, so both are needed before `npm ci`.
+# postinstall runs `prisma generate`, which needs the schema.
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
-COPY vendor ./vendor
 RUN npm ci
 
 FROM node:20-alpine AS builder

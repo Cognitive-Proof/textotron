@@ -94,7 +94,6 @@ Pushes to `main` deploy to Cloud Run in `cognitive-proof-prod` through `.github/
 
 ## Known gaps
 
-- **react-markdown-encoder is vendored** as `vendor/react-markdown-encoder-7aa3337.tgz`, built from its `main`, because the npm release `0.1.2` predates the repeated watermark and inline-text carrier. Once `0.1.3` is on npm, depend on that instead.
 - **Markdown only.** Plain text renders as Markdown.
 - **Identities aren't verified.** Connecting accounts, WebAuthn device keys and trust registry enrollment, as in Mix-O-Tron, are later work.
 - **Short elements aren't watermarked.** Headings and list items under 47 characters carry no watermark, so they can't be traced on their own.

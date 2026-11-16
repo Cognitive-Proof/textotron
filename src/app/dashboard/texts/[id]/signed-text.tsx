@@ -13,6 +13,9 @@ export function SignedText({
 }: {
 	document: {
 		id: string;
+		kind: "text" | "skill";
+		files: { path: string; content: string }[];
+		directoryDigest: string | null;
 		title: string;
 		signedText: string;
 		manifestId: string;
@@ -23,6 +26,7 @@ export function SignedText({
 	};
 }) {
 	const router = useRouter();
+	const isSkill = document.kind === "skill";
 	const newVersion = api.document.newVersion.useMutation({
 		onSuccess: ({ id }) => router.push(`/dashboard/texts/${id}`),
 	});
@@ -31,12 +35,16 @@ export function SignedText({
 		<div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
 			<div className="min-w-0">
 				<h1 className="text-3xl font-bold">{document.title || "Untitled"}</h1>
-				{/* The author's own copy, without a watermark. */}
-				<div className="prose-text mt-6 rounded-md border border-stone-200 bg-white p-6">
-					<MarkdownEncoder remarkPlugins={[remarkGfm]}>
-						{document.signedText}
-					</MarkdownEncoder>
-				</div>
+				{isSkill ? (
+					<SkillFiles files={document.files} skillMd={document.signedText} />
+				) : (
+					// The author's own copy, without a watermark.
+					<div className="prose-text mt-6 rounded-md border border-stone-200 bg-white p-6">
+						<MarkdownEncoder remarkPlugins={[remarkGfm]}>
+							{document.signedText}
+						</MarkdownEncoder>
+					</div>
+				)}
 			</div>
 
 			<aside className="space-y-6 text-sm">
@@ -51,6 +59,14 @@ export function SignedText({
 					>
 						Open public page
 					</Link>
+					{isSkill && (
+						<a
+							className="block rounded-md border border-stone-300 bg-white px-4 py-2 text-center hover:border-stone-400"
+							href={`/api/skills/${document.manifestId}`}
+						>
+							Download skill (.zip)
+						</a>
+					)}
 					<button
 						className="w-full rounded-md border border-stone-300 bg-white px-4 py-2 hover:border-stone-400 disabled:opacity-50"
 						disabled={newVersion.isPending}
@@ -64,6 +80,14 @@ export function SignedText({
 					)}
 				</div>
 				<dl className="space-y-2">
+					{document.directoryDigest && (
+						<div>
+							<dt className="text-stone-500">Directory digest</dt>
+							<dd className="font-mono text-xs break-all">
+								{document.directoryDigest}
+							</dd>
+						</div>
+					)}
 					<div>
 						<dt className="text-stone-500">Manifest</dt>
 						<dd className="font-mono text-xs break-all">
@@ -115,6 +139,34 @@ export function SignedText({
 					</section>
 				)}
 			</aside>
+		</div>
+	);
+}
+
+/** A signed skill's files, exactly as signed: SKILL.md first. */
+export function SkillFiles({
+	skillMd,
+	files,
+}: {
+	skillMd: string;
+	files: { path: string; content: string }[];
+}) {
+	return (
+		<div className="mt-6 space-y-3">
+			{[{ path: "SKILL.md", content: skillMd }, ...files].map((file, i) => (
+				<details
+					className="rounded-md border border-stone-200 bg-white"
+					key={file.path}
+					open={i === 0}
+				>
+					<summary className="cursor-pointer px-4 py-2 font-mono text-sm">
+						{file.path}
+					</summary>
+					<pre className="overflow-x-auto border-t border-stone-200 bg-stone-50 p-4 text-xs leading-relaxed">
+						{file.content}
+					</pre>
+				</details>
+			))}
 		</div>
 	);
 }

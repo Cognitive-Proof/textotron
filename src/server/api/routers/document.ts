@@ -3,8 +3,13 @@ import { z } from "zod";
 
 import {
 	DEFAULT_DIGITAL_SOURCE_TYPE,
+	DOCUMENT_KINDS,
 	documentInputSchema,
 	MIN_SIGNABLE_CHARS,
+	parseSkillMd,
+	SKILL_TEMPLATE,
+	skillMdProblem,
+	unsignSkillMd,
 } from "~/lib/document";
 import {
 	createTRPCRouter,
@@ -13,8 +18,12 @@ import {
 } from "~/server/api/trpc";
 import { db } from "~/server/db";
 import { verifiedGitHubIdentity } from "~/server/github-identity";
-import { buildSignRequest } from "~/server/manifest";
-import { SigningServiceError, signText } from "~/server/signing-service";
+import { buildSignRequest, buildSkillSignRequest } from "~/server/manifest";
+import {
+	SigningServiceError,
+	signSkill,
+	signText,
+} from "~/server/signing-service";
 
 const idInput = z.object({ id: z.string() });
 
@@ -52,6 +61,7 @@ export const documentRouter = createTRPCRouter({
 			orderBy: { updatedAt: "desc" },
 			select: {
 				id: true,
+				kind: true,
 				title: true,
 				manifestId: true,
 				signedAt: true,
@@ -64,24 +74,31 @@ export const documentRouter = createTRPCRouter({
 		.input(idInput)
 		.query(({ ctx, input }) => ownDocument(input.id, ctx.session.user.id)),
 
-	create: protectedProcedure.mutation(async ({ ctx }) => {
-		const profile = await db.profile.findFirst({
-			where: { userId: ctx.session.user.id },
-			orderBy: { createdAt: "asc" },
-		});
-		return db.document.create({
-			data: {
-				userId: ctx.session.user.id,
-				profileId: profile?.id ?? null,
-				title: "",
-				format: "markdown",
-				source: "",
-				digitalSourceType: DEFAULT_DIGITAL_SOURCE_TYPE,
-				ingredients: [],
-			},
-			select: { id: true },
-		});
-	}),
+	create: protectedProcedure
+		.input(
+			z.object({ kind: z.enum(DOCUMENT_KINDS).default("text") }).optional(),
+		)
+		.mutation(async ({ ctx, input }) => {
+			const kind = input?.kind ?? "text";
+			const profile = await db.profile.findFirst({
+				where: { userId: ctx.session.user.id },
+				orderBy: { createdAt: "asc" },
+			});
+			return db.document.create({
+				data: {
+					userId: ctx.session.user.id,
+					profileId: profile?.id ?? null,
+					kind,
+					title: "",
+					format: "markdown",
+					source: kind === "skill" ? SKILL_TEMPLATE : "",
+					digitalSourceType: DEFAULT_DIGITAL_SOURCE_TYPE,
+					ingredients: [],
+					files: [],
+				},
+				select: { id: true },
+			});
+		}),
 
 	/** Starts a draft from a signed text, with it as the parent ingredient. */
 	newVersion: protectedProcedure
@@ -94,21 +111,31 @@ export const documentRouter = createTRPCRouter({
 					message: "Only a signed text can have a new version.",
 				});
 			}
+			const isSkill = signed.kind === "skill";
 			return db.document.create({
 				data: {
 					userId: signed.userId,
 					profileId: signed.profileId,
+					kind: signed.kind,
 					title: signed.title,
 					format: signed.format,
-					source: signed.signedText,
+					// A skill is signed again from scratch, without the lines
+					// signing added.
+					source: isSkill
+						? unsignSkillMd(signed.signedText)
+						: signed.signedText,
 					digitalSourceType: signed.digitalSourceType,
-					ingredients: [
-						{
-							manifestId: signed.manifestId,
-							title: signed.title || "Earlier version",
-							relationship: "parentOf",
-						},
-					],
+					// Skills take no ingredients.
+					ingredients: isSkill
+						? []
+						: [
+								{
+									manifestId: signed.manifestId,
+									title: signed.title || "Earlier version",
+									relationship: "parentOf",
+								},
+							],
+					files: signed.files,
 				},
 				select: { id: true },
 			});
@@ -134,7 +161,12 @@ export const documentRouter = createTRPCRouter({
 	/** Signs a saved draft and locks it. */
 	sign: protectedProcedure.input(idInput).mutation(async ({ ctx, input }) => {
 		const document = await ownDraft(input.id, ctx.session.user.id);
-		if ([...document.source].length < MIN_SIGNABLE_CHARS) {
+		const isSkill = document.kind === "skill";
+		const skillProblem = isSkill ? skillMdProblem(document.source) : null;
+		if (skillProblem) {
+			throw new TRPCError({ code: "BAD_REQUEST", message: skillProblem });
+		}
+		if (!isSkill && [...document.source].length < MIN_SIGNABLE_CHARS) {
 			throw new TRPCError({
 				code: "BAD_REQUEST",
 				message: `Write at least ${MIN_SIGNABLE_CHARS} characters so the text can carry a watermark.`,
@@ -150,9 +182,40 @@ export const documentRouter = createTRPCRouter({
 			github: await verifiedGitHubIdentity(ctx.session.user.id),
 		};
 
-		let signed: Awaited<ReturnType<typeof signText>>;
+		let signed: {
+			signedText: string;
+			manifestId: string;
+			manifestUrl: string;
+			originalUrl: string | null;
+			watermarkValue: string | null;
+			directoryDigest: string | null;
+		};
 		try {
-			signed = await signText(buildSignRequest(document, profile, signer));
+			if (isSkill) {
+				const skill = await signSkill(
+					buildSkillSignRequest(document, profile, signer),
+				);
+				signed = {
+					signedText: skill.skillMd,
+					manifestId: skill.manifestId,
+					manifestUrl: skill.manifestUrl,
+					originalUrl: null,
+					watermarkValue: null,
+					directoryDigest: skill.directoryDigest,
+				};
+			} else {
+				const text = await signText(
+					buildSignRequest(document, profile, signer),
+				);
+				signed = {
+					signedText: text.signedText,
+					manifestId: text.manifestId,
+					manifestUrl: text.manifestUrl,
+					originalUrl: text.originalUrl ?? null,
+					watermarkValue: text.watermarkValue,
+					directoryDigest: null,
+				};
+			}
 		} catch (error) {
 			if (
 				error instanceof SigningServiceError &&
@@ -171,11 +234,7 @@ export const documentRouter = createTRPCRouter({
 		return db.document.update({
 			where: { id: document.id },
 			data: {
-				signedText: signed.signedText,
-				manifestId: signed.manifestId,
-				manifestUrl: signed.manifestUrl,
-				originalUrl: signed.originalUrl ?? null,
-				watermarkValue: signed.watermarkValue,
+				...signed,
 				signedAt: new Date(),
 			},
 			select: { id: true, manifestId: true },
@@ -189,7 +248,8 @@ export const documentRouter = createTRPCRouter({
 			const document = await db.document.findFirst({
 				where: { manifestId: input.manifestId, signedAt: { not: null } },
 			});
-			if (!document?.signedText || !document.watermarkValue) {
+			const isSkill = document?.kind === "skill";
+			if (!document?.signedText || (!isSkill && !document.watermarkValue)) {
 				throw new TRPCError({ code: "NOT_FOUND" });
 			}
 			const profile = document.profileId
@@ -206,6 +266,16 @@ export const documentRouter = createTRPCRouter({
 				signedAt: document.signedAt,
 				author: profile?.displayName ?? null,
 				ingredients: document.ingredients,
+				kind: isSkill ? ("skill" as const) : ("text" as const),
+				skill: isSkill
+					? {
+							name: parseSkillMd(document.signedText).fields.name ?? "skill",
+							description:
+								parseSkillMd(document.signedText).fields.description ?? "",
+							directoryDigest: document.directoryDigest,
+							files: document.files,
+						}
+					: null,
 			};
 		}),
 });

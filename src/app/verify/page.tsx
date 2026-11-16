@@ -14,7 +14,9 @@ export default function VerifyPage() {
 				<p className="mt-2 text-stone-600">
 					Paste text copied from a signed page. Textotron finds the watermarks
 					in it, checks each source&apos;s Content Credentials, and shows
-					whether each quote still matches the signed original.
+					whether each quote still matches the signed original. Text without a
+					watermark is matched by its content (ISCC) instead, which finds whole
+					texts, not short quotes.
 				</p>
 				<p className="mt-2 text-sm text-stone-600">
 					Checking an Agent Skill?{" "}

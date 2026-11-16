@@ -13,8 +13,11 @@ export const auth = betterAuth({
 		// transactions the way a replica set does.
 		transaction: false,
 	}),
+	// GitHub is the sign-in method: it also provides the verified CAWG
+	// identity. Email and password exists only for local development, where
+	// the GitHub OAuth App's production callback can't reach.
 	emailAndPassword: {
-		enabled: true,
+		enabled: env.PASSWORD_SIGN_IN,
 	},
 	socialProviders: {
 		...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
@@ -39,6 +42,8 @@ export const auth = betterAuth({
 export type Session = typeof auth.$Infer.Session;
 
 export type SocialProvider = "github" | "google";
+
+export const passwordSignInEnabled = env.PASSWORD_SIGN_IN;
 
 /** The configured social sign-in providers, in the order the sign-in page shows them. */
 export const socialProviders: SocialProvider[] = [

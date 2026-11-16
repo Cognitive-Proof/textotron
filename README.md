@@ -22,12 +22,12 @@ browser ── Next.js (this app) ──▶ c2pa-signing-service (Rust, private)
 
 ### What gets signed
 
-| Assertion              | From                                                                                                                                                     |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `c2pa.actions.v2`      | `c2pa.created` with the chosen digital source type. A new version has `c2pa.opened` and `c2pa.edited` instead, and quoted ingredients get `c2pa.placed`. |
-| `cawg.training-mining` | The profile's AI training and data mining preferences.                                                                                                   |
+| Assertion              | From                                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `c2pa.actions.v2`      | `c2pa.created` with the chosen digital source type. A new version has `c2pa.opened` and `c2pa.edited` instead, and quoted ingredients get `c2pa.placed`.                 |
+| `cawg.training-mining` | The profile's AI training and data mining preferences.                                                                                                                   |
 | `cawg.identity`        | The GitHub account you signed in with, under your display name and roles, issued by the signing service as an ICA credential. Only added when you signed in with GitHub. |
-| Ingredients            | Quotes added from pasted text (`componentOf`), and the earlier version (`parentOf`).                                                                     |
+| Ingredients            | Quotes added from pasted text (`componentOf`), and the earlier version (`parentOf`).                                                                                     |
 
 The identity's provider is GitHub: signing in with GitHub proves you control the account, and Textotron confirms the account with GitHub again, using that sign-in's token, each time you sign. If the token has been revoked, the text is signed without an identity.
 
@@ -65,15 +65,16 @@ Run [c2pa-signing-service-rust](https://github.com/Cognitive-Proof/c2pa-signing-
 
 ### Environment variables
 
-| Variable                                    | Notes                                                                                                                                                                           |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET`                        | Session secret. Required in production.                                                                                                                                         |
-| `BETTER_AUTH_URL`                           | Public URL of the app. Required in production. |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub sign-in, from a GitHub App (see docs/deploy.md). The redirect URI is `<app URL>/api/auth/callback/github`.                                                               |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. The redirect URI is `<app URL>/api/auth/callback/google`. Each provider is offered only when both its values are set; email and password always works. |
-| `DATABASE_URL`                              | MongoDB connection string.                                                                                                                                                      |
-| `SIGNING_SERVICE_URL`                       | Base URL of the signing service.                                                                                                                                                |
-| `SIGNING_SERVICE_AUTH`                      | `google` (default) sends a Google ID token audienced to `SIGNING_SERVICE_URL`. `none` is for a local service.                                                                   |
+| Variable                                    | Notes                                                                                                                                                                                    |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                        | Session secret. Required in production.                                                                                                                                                  |
+| `BETTER_AUTH_URL`                           | Public URL of the app. Required in production.                                                                                                                                           |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub sign-in, from a GitHub OAuth App (see docs/deploy.md). Its callback URL is `<app URL>/api/auth/callback/github`. This is the sign-in method, and the source of the CAWG identity. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in. The redirect URI is `<app URL>/api/auth/callback/google`. Each provider is offered only when both its values are set; email and password always works.          |
+| `PASSWORD_SIGN_IN`                          | `true` turns on email and password sign-in, for local development where the OAuth App's callback can't reach. Leave it unset in production.                                              |
+| `DATABASE_URL`                              | MongoDB connection string.                                                                                                                                                               |
+| `SIGNING_SERVICE_URL`                       | Base URL of the signing service.                                                                                                                                                         |
+| `SIGNING_SERVICE_AUTH`                      | `google` (default) sends a Google ID token audienced to `SIGNING_SERVICE_URL`. `none` is for a local service.                                                                            |
 
 ## Scripts
 

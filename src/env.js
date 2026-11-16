@@ -18,12 +18,15 @@ export const env = createEnv({
 			process.env.NODE_ENV === "production"
 				? z.string()
 				: z.string().optional(),
-		// Social sign-in, each offered only when its pair is set. Email and
-		// password sign-in is always available.
+		// Social sign-in, each offered only when its pair is set. GitHub is the
+		// sign-in method in production.
 		GITHUB_CLIENT_ID: z.string().optional(),
 		GITHUB_CLIENT_SECRET: z.string().optional(),
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
+		// "true" turns on email and password sign-in, for local development
+		// where GitHub's callback can't reach. Off in production.
+		PASSWORD_SIGN_IN: z.stringbool().default(false),
 		// MongoDB (Firestore's MongoDB-compatible API in production) used by
 		// Prisma for accounts, profiles and documents.
 		DATABASE_URL: z.string(),
@@ -55,6 +58,7 @@ export const env = createEnv({
 		GITHUB_CLIENT_SECRET: process.env.GITHUB_CLIENT_SECRET,
 		GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
 		GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+		PASSWORD_SIGN_IN: process.env.PASSWORD_SIGN_IN,
 		DATABASE_URL: process.env.DATABASE_URL,
 		SIGNING_SERVICE_URL: process.env.SIGNING_SERVICE_URL,
 		SIGNING_SERVICE_AUTH: process.env.SIGNING_SERVICE_AUTH,

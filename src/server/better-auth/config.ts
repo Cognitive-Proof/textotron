@@ -16,20 +16,36 @@ export const auth = betterAuth({
 	emailAndPassword: {
 		enabled: true,
 	},
-	socialProviders:
-		env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+	socialProviders: {
+		...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+			? {
+					github: {
+						clientId: env.GITHUB_CLIENT_ID,
+						clientSecret: env.GITHUB_CLIENT_SECRET,
+					},
+				}
+			: {}),
+		...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
 			? {
 					google: {
 						clientId: env.GOOGLE_CLIENT_ID,
 						clientSecret: env.GOOGLE_CLIENT_SECRET,
 					},
 				}
-			: {},
+			: {}),
+	},
 });
 
 export type Session = typeof auth.$Infer.Session;
 
-/** Whether Google sign-in is configured, for the sign-in page. */
-export const googleSignInEnabled = Boolean(
-	env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET,
-);
+export type SocialProvider = "github" | "google";
+
+/** The configured social sign-in providers, in the order the sign-in page shows them. */
+export const socialProviders: SocialProvider[] = [
+	...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+		? (["github"] as const)
+		: []),
+	...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+		? (["google"] as const)
+		: []),
+];

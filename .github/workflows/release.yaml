@@ -80,5 +80,5 @@ jobs:
           secrets: |
             BETTER_AUTH_SECRET=textotron-better-auth-secret:latest
             DATABASE_URL=textotron-database-url:latest
-            GOOGLE_CLIENT_ID=textotron-google-client-id:latest
-            GOOGLE_CLIENT_SECRET=textotron-google-client-secret:latest
+            GITHUB_CLIENT_ID=textotron-github-client-id:latest
+            GITHUB_CLIENT_SECRET=textotron-github-client-secret:latest

@@ -161,22 +161,26 @@ export function quotes(initial: readonly EditorQuote[]): Extension {
 }
 
 /**
- * The quotes a verified paste becomes. One source: the whole paste quotes it.
- * Several: each source's spans, found in the paste, become their own quotes,
- * and the rest of the paste is plain text.
+ * The quotes a verified paste becomes. Only sources that were found count:
+ * a quote needs a signed original to be checked against. One source: the
+ * paste from its first watermarked span to its last quotes it, and text
+ * around that is plain. Several: each source's spans become their own
+ * quotes, and the rest of the paste is plain text. Spans that can't be
+ * located leave the whole paste quoting the first source.
  */
 export function resolvePaste(
 	quote: EditorQuote,
-	sources: VerifiedSource[],
+	verified: VerifiedSource[],
 ): EditorQuote[] {
 	const settled = { ...quote, checking: undefined };
+	const sources = verified.filter((s) => s.status === "found");
 	const [first] = sources;
 	if (!first) return [settled];
-	if (sources.length === 1) {
-		return [
-			{ ...settled, manifestId: first.manifestId, title: first.title ?? null },
-		];
-	}
+	const sourced = {
+		...settled,
+		manifestId: first.manifestId,
+		title: first.title ?? null,
+	};
 
 	const found: { at: number; text: string; source: VerifiedSource }[] = [];
 	for (const source of sources) {
@@ -187,6 +191,24 @@ export function resolvePaste(
 		}
 	}
 	found.sort((a, b) => a.at - b.at);
+
+	if (sources.length === 1) {
+		const start = found[0]?.at;
+		const end = Math.max(...found.map((f) => f.at + f.text.length));
+		if (start === undefined) return [sourced];
+		const text = quote.text.slice(start, end);
+		return [
+			{
+				...sourced,
+				id: crypto.randomUUID(),
+				from: quote.from + start,
+				to: quote.from + end,
+				text,
+				start: 0,
+				end: text.length,
+			},
+		];
+	}
 
 	const result: EditorQuote[] = [];
 	let end = 0;
@@ -204,13 +226,5 @@ export function resolvePaste(
 		});
 		end = f.at + f.text.length;
 	}
-	return result.length > 0
-		? result
-		: [
-				{
-					...settled,
-					manifestId: first.manifestId,
-					title: first.title ?? null,
-				},
-			];
+	return result.length > 0 ? result : [sourced];
 }

@@ -84,6 +84,8 @@ body {
 	content: "↗";
 }
 .quote-source {
+	/* Centred, as the browser places a popover before Tailwind's reset. */
+	margin: auto;
 	border: 1px solid #e7e5e4;
 	border-radius: 0.5rem;
 	box-shadow: 0 10px 25px rgb(0 0 0 / 0.12);

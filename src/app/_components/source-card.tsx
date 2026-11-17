@@ -61,6 +61,12 @@ export function sourceVerdict(source: VerifiedSource): {
 			label: `${similar} to a signed text, found by its content`,
 		};
 	}
+	if (source.spans.some((s) => s.quoteId)) {
+		// A text quoted inside another: the quote is checked, not a copy.
+		return source.spans.some((s) => s.inOriginal === false)
+			? { tone: "bad", label: "The quote doesn't match the signed original" }
+			: { tone: "good", label: "The quote matches the signed original" };
+	}
 	if (source.spans.some((s) => s.inOriginal === false)) {
 		return { tone: "warn", label: "Changed since it was copied" };
 	}
@@ -160,6 +166,11 @@ export function SourceCard({
 							}}
 						>
 							<span className="line-clamp-3 font-serif">{span.text}</span>
+							{span.partial && (
+								<span className="text-xs text-stone-500">
+									Part of a longer quote
+								</span>
+							)}
 							{span.inOriginal === false && (
 								<span className="text-xs text-amber-800">
 									{source.matchedBy === "iscc"
@@ -170,6 +181,21 @@ export function SourceCard({
 						</li>
 					))}
 				</ul>
+			)}
+
+			{source.quotes && source.quotes.length > 0 && (
+				<section className="mt-4 space-y-3 border-l-2 border-stone-200 pl-3">
+					<h3 className="text-sm font-semibold">
+						Quotes{" "}
+						{source.quotes.length === 1
+							? "a signed text"
+							: `${source.quotes.length} signed texts`}{" "}
+						in what you pasted
+					</h3>
+					{source.quotes.map((quoted) => (
+						<SourceCard key={quoted.manifestId} source={quoted} />
+					))}
+				</section>
 			)}
 
 			{children && <div className="mt-4">{children}</div>}

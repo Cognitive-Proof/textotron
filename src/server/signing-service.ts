@@ -125,8 +125,19 @@ export interface VerifiedSource {
 	validationFailures: string[];
 	identities: Record<string, unknown>[];
 	identityCredentialValid: boolean;
-	spans: { text: string; inOriginal: boolean | null }[];
+	spans: {
+		text: string;
+		inOriginal: boolean | null;
+		/** For a quoted source: the quote's id, and whether the paste has only part of it. */
+		quoteId?: string;
+		partial?: boolean;
+	}[];
 	report?: Record<string, unknown>;
+	/**
+	 * Signed texts this source quotes within the paste, each checked as a
+	 * source, with the quoted words as its spans.
+	 */
+	quotes?: VerifiedSource[];
 }
 
 export interface VerifyResponse {

@@ -11,7 +11,6 @@ import {
 	type DocumentInput,
 	type DocumentKind,
 	documentInputSchema,
-	hasWatermarkCharacters,
 	type Ingredient,
 	MIN_SIGNABLE_CHARS,
 	parseSkillMd,
@@ -20,6 +19,7 @@ import {
 	skillMdProblem,
 } from "~/lib/document";
 import { api } from "~/trpc/react";
+import { SourceEditor } from "./source-editor";
 
 const field =
 	"w-full rounded-md border border-stone-300 bg-white px-3 py-2 focus:border-accent focus:outline-none";
@@ -49,10 +49,17 @@ export function Editor({
 			router.refresh();
 		},
 	});
-	const verify = api.verify.text.useMutation({
-		onSuccess: (result) =>
-			setPasted(result.sources.length > 0 ? result.sources : null),
-	});
+	const verify = api.verify.text.useMutation();
+
+	/** Checks a watermarked paste, and adds the texts it quotes as ingredients. */
+	async function verifyPaste(text: string): Promise<VerifiedSource[]> {
+		const { sources } = await verify.mutateAsync({ text });
+		setPasted(sources.length > 0 ? sources : null);
+		for (const source of sources) {
+			if (source.status === "found") addIngredient(source);
+		}
+		return sources;
+	}
 
 	function change<K extends keyof DocumentInput>(
 		key: K,
@@ -90,15 +97,23 @@ export function Editor({
 	}
 
 	function addIngredient(source: VerifiedSource) {
-		if (doc.ingredients.some((i) => i.manifestId === source.manifestId)) return;
-		change("ingredients", [
-			...doc.ingredients,
-			{
-				manifestId: source.manifestId,
-				title: source.title ?? source.manifestId,
-				relationship: "componentOf",
-			},
-		]);
+		// Called after an await too, so it reads the latest ingredients.
+		setDoc((d) =>
+			d.ingredients.some((i) => i.manifestId === source.manifestId)
+				? d
+				: {
+						...d,
+						ingredients: [
+							...d.ingredients,
+							{
+								manifestId: source.manifestId,
+								title: source.title ?? source.manifestId,
+								relationship: "componentOf",
+							},
+						],
+					},
+		);
+		setDirty(true);
 	}
 
 	function updateIngredient(index: number, update: Partial<Ingredient>) {
@@ -150,20 +165,20 @@ export function Editor({
 				</div>
 
 				<div className="mt-4 grid gap-6 xl:grid-cols-2">
-					<textarea
-						aria-label={isSkill ? "SKILL.md" : "Text"}
-						className={`${tab === "write" ? "block" : "hidden"} focus:border-accent min-h-[60vh] w-full resize-y rounded-md border border-stone-300 bg-white p-4 font-mono text-sm leading-relaxed focus:outline-none xl:block`}
-						onChange={(e) => change("source", e.target.value)}
-						onPaste={(e) => {
-							if (isSkill) return;
-							const text = e.clipboardData.getData("text");
-							if (hasWatermarkCharacters(text)) verify.mutate({ text });
+					<SourceEditor
+						className={`${tab === "write" ? "block" : "hidden"} focus-within:border-accent min-h-[60vh] w-full rounded-md border border-stone-300 bg-white font-mono text-sm leading-relaxed xl:block`}
+						initialQuotes={initial.quotes}
+						label={isSkill ? "SKILL.md" : "Text"}
+						onChange={(source, quotes) => {
+							setDoc((d) => ({ ...d, source, quotes }));
+							setDirty(true);
 						}}
 						placeholder={
 							isSkill ? "SKILL.md, with front matter…" : "Write in Markdown…"
 						}
 						spellCheck={!isSkill}
-						value={doc.source}
+						value={initial.source}
+						verifyPaste={isSkill ? undefined : verifyPaste}
 					/>
 					<div
 						className={`${tab === "preview" ? "block" : "hidden"} prose-text min-h-[60vh] rounded-md border border-stone-200 bg-white p-6 xl:block`}
@@ -318,52 +333,75 @@ export function Editor({
 					<section>
 						<h2 className="text-sm font-semibold">Ingredients</h2>
 						<p className="text-xs text-stone-500">
-							Signed texts this one uses. Paste a quote from a signed page to
-							add it.
+							Signed texts this one uses. Pasting a quote from a signed page
+							adds it.
 						</p>
 						{doc.ingredients.length > 0 && (
 							<ul className="mt-2 space-y-2">
-								{doc.ingredients.map((ingredient, index) => (
-									<li
-										className="rounded-md border border-stone-200 bg-white p-2 text-sm"
-										key={ingredient.manifestId}
-									>
-										<p className="font-medium">{ingredient.title}</p>
-										<select
-											aria-label="Relationship"
-											className="mt-1 w-full rounded border border-stone-300 bg-white px-2 py-1 text-xs"
-											disabled={ingredient.relationship === "parentOf"}
-											onChange={(e) =>
-												updateIngredient(index, {
-													relationship: e.target
-														.value as Ingredient["relationship"],
-												})
-											}
-											value={ingredient.relationship}
+								{doc.ingredients.map((ingredient, index) => {
+									const quotes = doc.quotes.filter(
+										(q) => q.manifestId === ingredient.manifestId,
+									).length;
+									// Quotes are what make a text quoted in this one.
+									const locked =
+										ingredient.relationship === "parentOf" || quotes > 0;
+									return (
+										<li
+											className="rounded-md border border-stone-200 bg-white p-2 text-sm"
+											key={ingredient.manifestId}
 										>
-											{(ingredient.relationship === "parentOf"
-												? (["parentOf"] as const)
-												: (["componentOf", "inputTo"] as const)
-											).map((r) => (
-												<option key={r} value={r}>
-													{RELATIONSHIP_LABELS[r]}
-												</option>
-											))}
-										</select>
-										<button
-											className="mt-1 text-xs text-stone-500 hover:text-red-700"
-											onClick={() =>
-												change(
-													"ingredients",
-													doc.ingredients.filter((_, n) => n !== index),
-												)
-											}
-											type="button"
-										>
-											Remove
-										</button>
-									</li>
-								))}
+											<p className="font-medium">{ingredient.title}</p>
+											{quotes > 0 && (
+												<p className="text-xs text-teal-800">
+													Quoted {quotes === 1 ? "once" : `${quotes} times`}
+												</p>
+											)}
+											<select
+												aria-label="Relationship"
+												className="mt-1 w-full rounded border border-stone-300 bg-white px-2 py-1 text-xs"
+												disabled={locked}
+												onChange={(e) =>
+													updateIngredient(index, {
+														relationship: e.target
+															.value as Ingredient["relationship"],
+													})
+												}
+												value={
+													quotes > 0 && ingredient.relationship !== "parentOf"
+														? "componentOf"
+														: ingredient.relationship
+												}
+											>
+												{(ingredient.relationship === "parentOf"
+													? (["parentOf"] as const)
+													: (["componentOf", "inputTo"] as const)
+												).map((r) => (
+													<option key={r} value={r}>
+														{RELATIONSHIP_LABELS[r]}
+													</option>
+												))}
+											</select>
+											{quotes > 0 ? (
+												<p className="mt-1 text-xs text-stone-500">
+													Delete its quotes to remove it.
+												</p>
+											) : (
+												<button
+													className="mt-1 text-xs text-stone-500 hover:text-red-700"
+													onClick={() =>
+														change(
+															"ingredients",
+															doc.ingredients.filter((_, n) => n !== index),
+														)
+													}
+													type="button"
+												>
+													Remove
+												</button>
+											)}
+										</li>
+									);
+								})}
 							</ul>
 						)}
 					</section>

@@ -95,6 +95,7 @@ export const documentRouter = createTRPCRouter({
 					digitalSourceType: DEFAULT_DIGITAL_SOURCE_TYPE,
 					ingredients: [],
 					files: [],
+					quotes: [],
 				},
 				select: { id: true },
 			});
@@ -136,6 +137,9 @@ export const documentRouter = createTRPCRouter({
 								},
 							],
 					files: signed.files,
+					// The signed text is watermarked again, so earlier quotes no longer
+					// line up with it.
+					quotes: [],
 				},
 				select: { id: true },
 			});

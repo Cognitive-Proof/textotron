@@ -5,7 +5,7 @@ Textotron is a writing tool that signs text with [C2PA](https://c2pa.org) Conten
 - **Write** Markdown with a live preview.
 - **Profiles** hold who you sign as: display name, CAWG roles, and AI training and data mining preferences. Your CAWG identity is the GitHub account you sign in with.
 - **Sign** a draft. The signed text gets a public page, `/d/<manifest id>`, rendered with [react-markdown-encoder](https://github.com/mrappard/react-markdown-encoder), which watermarks every element on the server.
-- **Paste** from a signed page into the editor and Textotron recognises the quote, so you can add it as an ingredient.
+- **Paste** from a signed page into the editor and Textotron recognises the quote: it removes the watermark, locks the pasted text as a quote and adds its source as an ingredient. Click a quote to change where it starts and ends, make it editable again, or delete it.
 - **Verify** any pasted text at `/verify`: each watermarked source is checked, and each quote is compared with the signed original.
 
 ## Architecture

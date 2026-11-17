@@ -56,6 +56,7 @@ export default async function TextPage({
 						| "inputTo",
 				})),
 				files: document.files,
+				quotes: document.quotes,
 			}}
 			kind={kind}
 			profiles={profiles.map((p) => ({ id: p.id, displayName: p.displayName }))}

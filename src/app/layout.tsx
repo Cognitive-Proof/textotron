@@ -3,12 +3,26 @@ import "~/styles/globals.css";
 import type { Metadata } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 
+import { env } from "~/env";
 import { TRPCReactProvider } from "~/trpc/react";
 
+const description =
+	"Write, sign and verify text with C2PA Content Credentials and CAWG identity. Every copy carries an invisible watermark that leads back to the signed original.";
+
 export const metadata: Metadata = {
+	// Link previews (Slack, social sites) need absolute image URLs, on the
+	// public domain rather than Cloud Run's internal host.
+	metadataBase: env.BETTER_AUTH_URL ? new URL(env.BETTER_AUTH_URL) : undefined,
 	title: "Textotron",
-	description:
-		"Write, sign and verify text with C2PA Content Credentials and CAWG identity. Every copy carries an invisible watermark that leads back to the signed original.",
+	description,
+	// The image comes from opengraph-image.png and twitter-image.png.
+	openGraph: {
+		siteName: "Textotron",
+		title: "Textotron",
+		description,
+		type: "website",
+	},
+	twitter: { card: "summary_large_image", title: "Textotron", description },
 };
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });

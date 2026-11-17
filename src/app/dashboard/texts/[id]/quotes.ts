@@ -12,8 +12,11 @@ import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { VerifiedSource } from "~/app/_components/source-card";
 import { type Quote, stripWatermark } from "~/lib/document";
 
-/** A quote in the editor; `checking` while its paste is being verified. */
-export type EditorQuote = Quote & { checking?: boolean };
+/**
+ * A quote in the editor: `checking` while its paste is being verified, and
+ * `mismatch` when signing found it doesn't match its source.
+ */
+export type EditorQuote = Quote & { checking?: boolean; mismatch?: boolean };
 
 /** Marks a change the quote filter lets through: the quote dialog's edits. */
 export const quoteEdit = Annotation.define<boolean>();
@@ -72,14 +75,18 @@ function decorate(quotes: readonly EditorQuote[]): DecorationSet {
 			Decoration.mark({
 				class: q.checking
 					? "cm-quote cm-quote-checking"
-					: q.manifestId
-						? "cm-quote"
-						: "cm-quote cm-quote-unknown",
+					: q.mismatch
+						? "cm-quote cm-quote-mismatch"
+						: q.manifestId
+							? "cm-quote"
+							: "cm-quote cm-quote-unknown",
 				attributes: {
 					"data-quote-id": q.id,
 					title: q.checking
 						? "Checking the quote…"
-						: `Quote from ${q.title ?? "an unknown source"}. Click to change it.`,
+						: q.mismatch
+							? `This doesn't match ${q.title ?? "its source"}. Click to change it.`
+							: `Quote from ${q.title ?? "an unknown source"}. Click to change it.`,
 				},
 			}).range(q.from, q.to),
 		),
@@ -145,6 +152,10 @@ export function quotes(initial: readonly EditorQuote[]): Extension {
 				borderBottomColor: "#f59e0b",
 			},
 			".cm-quote-checking": { backgroundColor: "#f5f5f4", opacity: "0.7" },
+			".cm-quote-mismatch": {
+				backgroundColor: "#fee2e2",
+				borderBottomColor: "#dc2626",
+			},
 		}),
 	];
 }

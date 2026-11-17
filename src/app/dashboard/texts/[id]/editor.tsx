@@ -1,5 +1,6 @@
 "use client";
 
+import { TRPCClientError } from "@trpc/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import MarkdownEncoder from "react-markdown-encoder";
@@ -17,6 +18,7 @@ import {
 	RELATIONSHIP_LABELS,
 	type SkillFile,
 	skillMdProblem,
+	unsourcedQuotesProblem,
 } from "~/lib/document";
 import { api } from "~/trpc/react";
 import { SourceEditor } from "./source-editor";
@@ -40,6 +42,9 @@ export function Editor({
 	const [error, setError] = useState<string | null>(null);
 	const [pasted, setPasted] = useState<VerifiedSource[] | null>(null);
 	const [tab, setTab] = useState<"write" | "preview">("write");
+	const [mismatchedQuoteId, setMismatchedQuoteId] = useState<string | null>(
+		null,
+	);
 
 	const save = api.document.update.useMutation();
 	const sign = api.document.sign.useMutation();
@@ -88,11 +93,16 @@ export function Editor({
 
 	async function signText() {
 		if (!(await persist())) return;
+		setMismatchedQuoteId(null);
 		try {
 			await sign.mutateAsync({ id });
 			router.refresh();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : "Signing failed.");
+			if (e instanceof TRPCClientError) {
+				const data = e.data as { quoteId?: string | null } | undefined;
+				setMismatchedQuoteId(data?.quoteId ?? null);
+			}
 		}
 	}
 
@@ -132,11 +142,14 @@ export function Editor({
 
 	const isSkill = kind === "skill";
 	const length = [...doc.source].length;
+	const unsourced = doc.quotes.filter((q) => !q.manifestId).length;
 	const signProblem = isSkill
 		? skillMdProblem(doc.source)
 		: length < MIN_SIGNABLE_CHARS
 			? `Write at least ${MIN_SIGNABLE_CHARS} characters to sign.`
-			: null;
+			: unsourced > 0
+				? unsourcedQuotesProblem(unsourced)
+				: null;
 	const skill = isSkill ? parseSkillMd(doc.source) : null;
 	const busy = save.isPending || sign.isPending || remove.isPending;
 
@@ -169,6 +182,7 @@ export function Editor({
 						className={`${tab === "write" ? "block" : "hidden"} focus-within:border-accent min-h-[60vh] w-full rounded-md border border-stone-300 bg-white font-mono text-sm leading-relaxed xl:block`}
 						initialQuotes={initial.quotes}
 						label={isSkill ? "SKILL.md" : "Text"}
+						mismatchedQuoteId={mismatchedQuoteId}
 						onChange={(source, quotes) => {
 							setDoc((d) => ({ ...d, source, quotes }));
 							setDirty(true);

@@ -59,6 +59,40 @@ body {
 	color: #57534e;
 	padding-left: 1em;
 }
+/* Quotes of other signed texts (remark-quotes). The quotation marks and the
+   marker are generated, so copying the page copies only the quoted words. */
+.prose-text q[data-quote] {
+	background: #f0fdfa;
+	border-bottom: 1px solid #5eead4;
+}
+.prose-text q[data-quote]:not([data-first])::before,
+.prose-text q[data-quote]:not([data-last])::after {
+	content: none;
+}
+.prose-text q[data-quote]:target {
+	background: #ccfbf1;
+}
+.quote-marker {
+	color: var(--color-accent);
+	cursor: pointer;
+	font-family: var(--font-sans);
+	font-size: 0.7em;
+	margin-left: 0.15em;
+	vertical-align: super;
+}
+.quote-marker::before {
+	content: "↗";
+}
+.quote-source {
+	border: 1px solid #e7e5e4;
+	border-radius: 0.5rem;
+	box-shadow: 0 10px 25px rgb(0 0 0 / 0.12);
+	font-family: var(--font-sans);
+	font-size: 0.875rem;
+	line-height: 1.4;
+	max-width: min(22rem, calc(100vw - 2rem));
+	padding: 0.75rem 1rem;
+}
 .prose-text code {
 	background: #f5f5f4;
 	border-radius: 0.25rem;

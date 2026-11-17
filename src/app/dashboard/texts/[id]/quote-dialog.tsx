@@ -87,9 +87,15 @@ export function QuoteDialog({
 								</a>
 							</>
 						) : (
-							"The watermark didn't lead to a signed text."
+							"The watermark didn't lead to a signed text, so this can't be signed as a quote. Make it editable or delete it."
 						)}
 					</p>
+					{quote.mismatch && (
+						<p className="mt-2 rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-sm text-red-900">
+							This doesn't match the signed original. Quote only what the
+							original says, or make it editable.
+						</p>
+					)}
 				</div>
 
 				<div>

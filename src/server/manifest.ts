@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Document, Profile } from "@prisma/client";
-import { normalizeSkillMd, parseSkillMd } from "~/lib/document";
+import { normalizeSkillMd, parseSkillMd, stripWatermark } from "~/lib/document";
 import type { GitHubIdentity } from "~/server/github-identity";
 import type {
 	CawgVerifiedIdentity,
@@ -50,7 +50,7 @@ export function buildSignRequest(
 			claim_generator_info: [{ name: "Textotron" }],
 			assertions,
 		},
-		ingredients: document.ingredients.map((i) => ({
+		ingredients: signedIngredients(document).map((i) => ({
 			manifestId: i.manifestId,
 			relationship:
 				i.relationship as SignRequest["ingredients"][number]["relationship"],
@@ -137,17 +137,70 @@ export function githubIdentity(
 }
 
 /**
+ * The document's ingredients, plus the source of any quote whose ingredient
+ * was removed, so every quote is backed by a componentOf ingredient.
+ */
+function signedIngredients(document: Document): Document["ingredients"] {
+	const quoted = new Set(document.quotes.map((q) => q.manifestId));
+	// A text with quotes in this one is a component of it, whatever the draft
+	// said before the quotes were pasted.
+	const ingredients = document.ingredients.map((i) =>
+		quoted.has(i.manifestId) && i.relationship !== "parentOf"
+			? { ...i, relationship: "componentOf" }
+			: i,
+	);
+	for (const quote of document.quotes) {
+		if (
+			quote.manifestId &&
+			!ingredients.some((i) => i.manifestId === quote.manifestId)
+		) {
+			ingredients.push({
+				manifestId: quote.manifestId,
+				title: quote.title ?? quote.manifestId,
+				relationship: "componentOf",
+			});
+		}
+	}
+	return ingredients;
+}
+
+/**
+ * Where a quote sits in the signed text, as a C2PA textual region. The
+ * offsets count Unicode characters in the text as the signing service hashes
+ * it (LF line endings, no variation selectors, so an emoji's U+FE0F doesn't
+ * count either), and the fragment is the RFC 5147
+ * `char=` range for them.
+ */
+function quoteRegion(source: string, quote: Document["quotes"][number]) {
+	const characters = (text: string) =>
+		[...stripWatermark(text.replace(/\r\n?/g, "\n"))].length;
+	const start = characters(source.slice(0, quote.from));
+	const end = start + characters(source.slice(quote.from, quote.to));
+	return {
+		region: [
+			{
+				type: "textual",
+				text: {
+					selectors: [{ selector: { fragment: `char=${start},${end}` } }],
+				},
+			},
+		],
+		identifier: quote.id,
+		name: "Quote",
+	};
+}
+
+/**
  * C2PA requires opened and placed actions to name their ingredients; the
- * signing service labels each ingredient with its manifest id.
+ * signing service labels each ingredient with its manifest id. Each quoted
+ * text gets its own placed action, whose changes are the regions it is
+ * quoted in.
  */
 function buildActions(document: Document): Record<string, unknown>[] {
 	const softwareAgent = { name: "Textotron" };
-	const parent = document.ingredients.find(
-		(i) => i.relationship === "parentOf",
-	);
-	const quoted = document.ingredients
-		.filter((i) => i.relationship === "componentOf")
-		.map((i) => i.manifestId);
+	const ingredients = signedIngredients(document);
+	const parent = ingredients.find((i) => i.relationship === "parentOf");
+	const quoted = ingredients.filter((i) => i.relationship === "componentOf");
 
 	const actions: Record<string, unknown>[] = parent
 		? [
@@ -169,11 +222,15 @@ function buildActions(document: Document): Record<string, unknown>[] {
 					digitalSourceType: document.digitalSourceType,
 				},
 			];
-	if (quoted.length > 0) {
+	for (const ingredient of quoted) {
+		const regions = document.quotes
+			.filter((q) => q.manifestId === ingredient.manifestId)
+			.map((q) => quoteRegion(document.source, q));
 		actions.push({
 			action: "c2pa.placed",
 			softwareAgent,
-			parameters: { ingredientIds: quoted },
+			parameters: { ingredientIds: [ingredient.manifestId] },
+			...(regions.length > 0 && { changes: regions }),
 		});
 	}
 	return actions;

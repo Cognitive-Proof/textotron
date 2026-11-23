@@ -68,31 +68,73 @@ export const skillFileSchema = z.object({
 });
 export type SkillFile = z.infer<typeof skillFileSchema>;
 
-export const documentInputSchema = z.object({
-	title: z.string().trim().max(300),
-	format: z.enum(["markdown", "text"]),
-	source: z.string().max(5 * 1024 * 1024),
-	digitalSourceType: z.string().url(),
-	profileId: z.string().nullable(),
-	ingredients: z
-		.array(ingredientSchema)
-		.max(20)
-		.refine(
-			(list) => list.filter((i) => i.relationship === "parentOf").length <= 1,
-			"Only one ingredient can be the parent",
-		)
-		.refine(
-			(list) => new Set(list.map((i) => i.manifestId)).size === list.length,
-			"Each ingredient can only be added once",
-		),
-	files: z
-		.array(skillFileSchema)
-		.max(200)
-		.refine(
-			(list) => new Set(list.map((f) => f.path)).size === list.length,
-			"Each file path can only be used once",
-		),
-});
+/**
+ * A quote pasted from a signed text. `text` is everything that was pasted
+ * from that source, without its watermark; the draft holds `text[start, end]`
+ * at `source[from, to]`, and the editor keeps it from being edited.
+ */
+export const quoteSchema = z
+	.object({
+		id: z.string().min(1).max(64),
+		from: z.number().int().min(0),
+		to: z.number().int().min(0),
+		text: z
+			.string()
+			.min(1)
+			.max(1024 * 1024),
+		start: z.number().int().min(0),
+		end: z.number().int().min(0),
+		manifestId: z.string().nullable(),
+		title: z.string().max(300).nullable(),
+	})
+	.refine(
+		(q) =>
+			q.start < q.end &&
+			q.end <= q.text.length &&
+			q.to - q.from === q.end - q.start,
+		"A quote's start and end don't match its text",
+	);
+export type Quote = z.infer<typeof quoteSchema>;
+
+export const documentInputSchema = z
+	.object({
+		title: z.string().trim().max(300),
+		format: z.enum(["markdown", "text"]),
+		source: z.string().max(5 * 1024 * 1024),
+		digitalSourceType: z.string().url(),
+		profileId: z.string().nullable(),
+		ingredients: z
+			.array(ingredientSchema)
+			.max(20)
+			.refine(
+				(list) => list.filter((i) => i.relationship === "parentOf").length <= 1,
+				"Only one ingredient can be the parent",
+			)
+			.refine(
+				(list) => new Set(list.map((i) => i.manifestId)).size === list.length,
+				"Each ingredient can only be added once",
+			),
+		files: z
+			.array(skillFileSchema)
+			.max(200)
+			.refine(
+				(list) => new Set(list.map((f) => f.path)).size === list.length,
+				"Each file path can only be used once",
+			),
+		quotes: z.array(quoteSchema).max(500),
+	})
+	.superRefine((doc, ctx) => {
+		for (const q of doc.quotes) {
+			if (doc.source.slice(q.from, q.to) !== q.text.slice(q.start, q.end)) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["quotes"],
+					message: "A quote no longer matches the text. Reload and try again.",
+				});
+				return;
+			}
+		}
+	});
 export type DocumentInput = z.infer<typeof documentInputSchema>;
 
 export const DOCUMENT_KINDS = ["text", "skill"] as const;
@@ -211,4 +253,9 @@ export const MIN_SIGNABLE_CHARS = 47;
 /** True when text contains variation selectors, which carry VSRMark data. */
 export function hasWatermarkCharacters(text: string): boolean {
 	return /[︀-️]|\uDB40[\uDD00-\uDDEF]/.test(text);
+}
+
+/** Text without the variation selectors that carry its watermark. */
+export function stripWatermark(text: string): string {
+	return text.replace(/[︀-️]|\uDB40[\uDD00-\uDDEF]/g, "");
 }

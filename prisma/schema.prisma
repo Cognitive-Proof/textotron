@@ -117,6 +117,8 @@ model Document {
   ingredients       Ingredient[]
   /// A skill's files besides SKILL.md, whose source is `source`.
   files             SkillFile[]
+  /// Quotes pasted from signed texts, locked in `source`.
+  quotes            Quote[]
   /// Set once signed.
   signedText        String?
   manifestId        String?
@@ -140,6 +142,19 @@ type SkillFile {
 }
 
 /// An earlier signed text this document uses.
+/// A quote in a draft's source: source[from, to] is text[start, end].
+type Quote {
+  id         String
+  from       Int
+  to         Int
+  /// The quoted text, without its watermark, as it was pasted.
+  text       String
+  start      Int
+  end        Int
+  manifestId String?
+  title      String?
+}
+
 type Ingredient {
   manifestId   String
   title        String

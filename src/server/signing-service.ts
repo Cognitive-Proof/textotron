@@ -38,6 +38,8 @@ export interface SignRequest {
 		manifestId: string;
 		relationship: Relationship;
 		title: string;
+		/** Where the text quotes this ingredient, as character offsets into `text`. */
+		quotes?: { id: string; start: number; end: number }[];
 	}[];
 	identity?: { verifiedIdentities: CawgVerifiedIdentity[]; roles: string[] };
 }
@@ -53,6 +55,15 @@ export interface SignResponse {
 		relationship: Relationship;
 		validationFailures: string[];
 	}[];
+	/** Each quote's character range in `signedText`. */
+	quotes?: SignedQuote[];
+}
+
+export interface SignedQuote {
+	id: string;
+	manifestId: string;
+	start: number;
+	end: number;
 }
 
 export interface SkillSignRequest {
@@ -127,6 +138,8 @@ export class SigningServiceError extends Error {
 	constructor(
 		readonly status: number,
 		message: string,
+		/** The quote that doesn't match its source, for a misquote. */
+		readonly quoteId?: string,
 	) {
 		super(message);
 		this.name = "SigningServiceError";
@@ -153,12 +166,15 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 	if (!response.ok) {
 		const text = await response.text();
 		let message = text;
+		let quoteId: string | undefined;
 		try {
-			message = (JSON.parse(text) as { error?: string }).error ?? text;
+			const body = JSON.parse(text) as { error?: string; quoteId?: string };
+			message = body.error ?? text;
+			quoteId = body.quoteId;
 		} catch {
 			// Not JSON; keep the raw body.
 		}
-		throw new SigningServiceError(response.status, message);
+		throw new SigningServiceError(response.status, message, quoteId);
 	}
 	return (await response.json()) as T;
 }

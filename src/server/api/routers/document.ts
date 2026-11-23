@@ -7,9 +7,11 @@ import {
 	documentInputSchema,
 	MIN_SIGNABLE_CHARS,
 	parseSkillMd,
+	quotesFromSigned,
 	SKILL_TEMPLATE,
 	skillMdProblem,
 	unsignSkillMd,
+	unsourcedQuotesProblem,
 } from "~/lib/document";
 import {
 	createTRPCRouter,
@@ -20,6 +22,7 @@ import { db } from "~/server/db";
 import { verifiedGitHubIdentity } from "~/server/github-identity";
 import { buildSignRequest, buildSkillSignRequest } from "~/server/manifest";
 import {
+	type SignedQuote,
 	SigningServiceError,
 	signSkill,
 	signText,
@@ -113,6 +116,15 @@ export const documentRouter = createTRPCRouter({
 				});
 			}
 			const isSkill = signed.kind === "skill";
+			// The quoted texts stay ingredients, so the quotes carried over are
+			// still backed by them.
+			const quoted = new Set(signed.signedQuotes.map((q) => q.manifestId));
+			const quotedIngredients = signed.ingredients.filter(
+				(i) => i.relationship === "componentOf" && quoted.has(i.manifestId),
+			);
+			const titles = Object.fromEntries(
+				quotedIngredients.map((i) => [i.manifestId, i.title]),
+			);
 			return db.document.create({
 				data: {
 					userId: signed.userId,
@@ -135,11 +147,12 @@ export const documentRouter = createTRPCRouter({
 									title: signed.title || "Earlier version",
 									relationship: "parentOf",
 								},
+								...quotedIngredients,
 							],
 					files: signed.files,
-					// The signed text is watermarked again, so earlier quotes no longer
-					// line up with it.
-					quotes: [],
+					quotes: isSkill
+						? []
+						: quotesFromSigned(signed.signedText, signed.signedQuotes, titles),
 				},
 				select: { id: true },
 			});
@@ -176,6 +189,15 @@ export const documentRouter = createTRPCRouter({
 				message: `Write at least ${MIN_SIGNABLE_CHARS} characters so the text can carry a watermark.`,
 			});
 		}
+		const unsourced = isSkill
+			? 0
+			: document.quotes.filter((q) => !q.manifestId).length;
+		if (unsourced > 0) {
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message: unsourcedQuotesProblem(unsourced),
+			});
+		}
 		const profile = document.profileId
 			? await db.profile.findFirst({
 					where: { id: document.profileId, userId: ctx.session.user.id },
@@ -193,6 +215,7 @@ export const documentRouter = createTRPCRouter({
 			originalUrl: string | null;
 			watermarkValue: string | null;
 			directoryDigest: string | null;
+			signedQuotes: SignedQuote[];
 		};
 		try {
 			if (isSkill) {
@@ -206,6 +229,7 @@ export const documentRouter = createTRPCRouter({
 					originalUrl: null,
 					watermarkValue: null,
 					directoryDigest: skill.directoryDigest,
+					signedQuotes: [],
 				};
 			} else {
 				const text = await signText(
@@ -218,6 +242,7 @@ export const documentRouter = createTRPCRouter({
 					originalUrl: text.originalUrl ?? null,
 					watermarkValue: text.watermarkValue,
 					directoryDigest: null,
+					signedQuotes: text.quotes ?? [],
 				};
 			}
 		} catch (error) {
@@ -226,7 +251,12 @@ export const documentRouter = createTRPCRouter({
 				error.status >= 400 &&
 				error.status < 500
 			) {
-				throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+				// A misquote's id reaches the editor through the error's cause.
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message: error.message,
+					cause: error,
+				});
 			}
 			console.error("[sign] signing service failed", error);
 			throw new TRPCError({
@@ -260,6 +290,8 @@ export const documentRouter = createTRPCRouter({
 				? await db.profile.findUnique({ where: { id: document.profileId } })
 				: null;
 			return {
+				quotes: document.signedQuotes,
+				quoteSources: await quoteSources(document),
 				title: document.title,
 				format: document.format,
 				signedText: document.signedText,
@@ -283,3 +315,38 @@ export const documentRouter = createTRPCRouter({
 			};
 		}),
 });
+
+/**
+ * The texts a signed document quotes: each one's title, from the ingredient,
+ * and its author, when it was signed here.
+ */
+async function quoteSources(document: {
+	signedQuotes: { manifestId: string }[];
+	ingredients: { manifestId: string; title: string }[];
+}) {
+	const ids = [...new Set(document.signedQuotes.map((q) => q.manifestId))];
+	if (ids.length === 0) return [];
+	const signed = await db.document.findMany({
+		where: { manifestId: { in: ids }, signedAt: { not: null } },
+		select: { manifestId: true, profileId: true },
+	});
+	const profileIds = signed.flatMap((d) => (d.profileId ? [d.profileId] : []));
+	const profiles = profileIds.length
+		? await db.profile.findMany({
+				where: { id: { in: profileIds } },
+				select: { id: true, displayName: true },
+			})
+		: [];
+	return ids.map((manifestId) => {
+		const profileId = signed.find(
+			(d) => d.manifestId === manifestId,
+		)?.profileId;
+		return {
+			manifestId,
+			title:
+				document.ingredients.find((i) => i.manifestId === manifestId)?.title ??
+				null,
+			author: profiles.find((p) => p.id === profileId)?.displayName ?? null,
+		};
+	});
+}

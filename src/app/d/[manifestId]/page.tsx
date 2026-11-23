@@ -8,8 +8,10 @@ import remarkGfm from "remark-gfm";
 
 import { SiteHeader } from "~/app/_components/site-header";
 import { RELATIONSHIP_LABELS, type Relationship } from "~/lib/document";
+import { remarkQuotes } from "~/lib/remark-quotes";
 import { api } from "~/trpc/server";
 import { PublishedSkill } from "./published-skill";
+import { quoteComponents } from "./quote-mark";
 
 type Params = { params: Promise<{ manifestId: string }> };
 
@@ -57,7 +59,14 @@ export default async function PublishedTextPage({ params }: Params) {
 			<main className="mx-auto grid max-w-5xl gap-10 px-4 py-10 lg:grid-cols-[1fr_16rem]">
 				<article className="prose-text min-w-0">
 					<MarkdownEncoder
-						remarkPlugins={[remarkGfm]}
+						components={quoteComponents(text.quoteSources)}
+						remarkPlugins={[
+							remarkGfm,
+							[
+								remarkQuotes,
+								{ markdown: text.signedText, quotes: text.quotes },
+							],
+						]}
 						text={text.watermarkValue ?? undefined}
 					>
 						{text.signedText}
@@ -102,20 +111,37 @@ export default async function PublishedTextPage({ params }: Params) {
 						<div>
 							<h3 className="font-semibold">Uses</h3>
 							<ul className="mt-1 space-y-1">
-								{text.ingredients.map((i) => (
-									<li key={i.manifestId}>
-										<Link
-											className="text-accent underline"
-											href={`/d/${i.manifestId}`}
-										>
-											{i.title}
-										</Link>{" "}
-										<span className="text-stone-500">
-											{RELATIONSHIP_LABELS[i.relationship as Relationship] ??
-												i.relationship}
-										</span>
-									</li>
-								))}
+								{text.ingredients.map((i) => {
+									const quotes = text.quotes.filter(
+										(q) => q.manifestId === i.manifestId,
+									);
+									const [first] = quotes;
+									return (
+										<li key={i.manifestId}>
+											<Link
+												className="text-accent underline"
+												href={`/d/${i.manifestId}`}
+											>
+												{i.title}
+											</Link>{" "}
+											<span className="text-stone-500">
+												{RELATIONSHIP_LABELS[i.relationship as Relationship] ??
+													i.relationship}
+											</span>
+											{first && (
+												<a
+													className="block text-xs text-stone-500 underline"
+													href={`#quote-${first.id}`}
+												>
+													Quoted{" "}
+													{quotes.length === 1
+														? "once"
+														: `${quotes.length} times`}
+												</a>
+											)}
+										</li>
+									);
+								})}
 							</ul>
 						</div>
 					)}

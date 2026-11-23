@@ -32,6 +32,7 @@ import {
 export function SourceEditor({
 	value,
 	initialQuotes,
+	mismatchedQuoteId,
 	onChange,
 	verifyPaste,
 	label,
@@ -41,6 +42,8 @@ export function SourceEditor({
 }: {
 	value: string;
 	initialQuotes: Quote[];
+	/** A quote signing found doesn't match its source, to mark. */
+	mismatchedQuoteId?: string | null;
 	onChange: (source: string, quotes: Quote[]) => void;
 	verifyPaste?: (text: string) => Promise<VerifiedSource[]>;
 	label: string;
@@ -97,7 +100,7 @@ export function SourceEditor({
 						if (!update.docChanged && before === after) return;
 						onChangeRef.current(
 							update.state.doc.toString(),
-							after.map(({ checking: _, ...q }) => q),
+							after.map(({ checking: _, mismatch: __, ...q }) => q),
 						);
 					}),
 					EditorView.domEventHandlers({
@@ -124,6 +127,24 @@ export function SourceEditor({
 			view.current = null;
 		};
 	}, []);
+
+	useEffect(() => {
+		const editor = view.current;
+		if (!editor) return;
+		const changed = editor.state
+			.field(quotesField)
+			.filter((q) => Boolean(q.mismatch) !== (q.id === mismatchedQuoteId));
+		if (changed.length === 0) return;
+		editor.dispatch({
+			effects: changed.map((q) =>
+				setQuote.of({
+					...q,
+					mismatch: q.id === mismatchedQuoteId || undefined,
+				}),
+			),
+			annotations: Transaction.addToHistory.of(false),
+		});
+	}, [mismatchedQuoteId]);
 
 	function pasteQuote(event: ClipboardEvent, editor: EditorView): boolean {
 		const verify = verifyRef.current;
@@ -191,6 +212,7 @@ export function SourceEditor({
 				start,
 				end,
 				to: current.from + insert.length,
+				mismatch: undefined,
 			}),
 			annotations: quoteEdit.of(true),
 		});

@@ -119,6 +119,8 @@ model Document {
   files             SkillFile[]
   /// Quotes pasted from signed texts, locked in `source`.
   quotes            Quote[]
+  /// Once signed, each quote's character range in `signedText`.
+  signedQuotes      SignedQuote[]
   /// Set once signed.
   signedText        String?
   manifestId        String?
@@ -153,6 +155,14 @@ type Quote {
   end        Int
   manifestId String?
   title      String?
+}
+
+/// A quote as signed: signedText's characters [start, end) quote manifestId.
+type SignedQuote {
+  id         String
+  manifestId String
+  start      Int
+  end        Int
 }
 
 type Ingredient {

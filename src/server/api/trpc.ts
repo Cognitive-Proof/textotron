@@ -11,6 +11,7 @@ import superjson from "superjson";
 import { ZodError } from "zod";
 
 import { auth } from "~/server/better-auth";
+import { SigningServiceError } from "~/server/signing-service";
 
 /**
  * 1. CONTEXT
@@ -50,6 +51,11 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
 				...shape.data,
 				zodError:
 					error.cause instanceof ZodError ? error.cause.flatten() : null,
+				// A quote the signing service found doesn't match its source.
+				quoteId:
+					error.cause instanceof SigningServiceError
+						? (error.cause.quoteId ?? null)
+						: null,
 			},
 		};
 	},

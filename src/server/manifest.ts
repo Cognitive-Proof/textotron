@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Document, Profile } from "@prisma/client";
-import { normalizeSkillMd, parseSkillMd, stripWatermark } from "~/lib/document";
+import { normalizeSkillMd, parseSkillMd } from "~/lib/document";
 import type { GitHubIdentity } from "~/server/github-identity";
 import type {
 	CawgVerifiedIdentity,
@@ -55,6 +55,7 @@ export function buildSignRequest(
 			relationship:
 				i.relationship as SignRequest["ingredients"][number]["relationship"],
 			title: i.title,
+			quotes: ingredientQuotes(document, i.manifestId),
 		})),
 	};
 	if (signer.github) {
@@ -165,36 +166,29 @@ function signedIngredients(document: Document): Document["ingredients"] {
 }
 
 /**
- * Where a quote sits in the signed text, as a C2PA textual region. The
- * offsets count Unicode characters in the text as the signing service hashes
- * it (LF line endings, no variation selectors, so an emoji's U+FE0F doesn't
- * count either), and the fragment is the RFC 5147
- * `char=` range for them.
+ * The document's quotes of an ingredient, as the character (code point)
+ * offsets into the source that the signing service takes. The service maps
+ * them into the signed text and records them as regions.
  */
-function quoteRegion(source: string, quote: Document["quotes"][number]) {
-	const characters = (text: string) =>
-		[...stripWatermark(text.replace(/\r\n?/g, "\n"))].length;
-	const start = characters(source.slice(0, quote.from));
-	const end = start + characters(source.slice(quote.from, quote.to));
-	return {
-		region: [
-			{
-				type: "textual",
-				text: {
-					selectors: [{ selector: { fragment: `char=${start},${end}` } }],
-				},
-			},
-		],
-		identifier: quote.id,
-		name: "Quote",
-	};
+function ingredientQuotes(document: Document, manifestId: string) {
+	const characters = (text: string) => [...text].length;
+	return document.quotes
+		.filter((q) => q.manifestId === manifestId)
+		.map((q) => {
+			const start = characters(document.source.slice(0, q.from));
+			return {
+				id: q.id,
+				start,
+				end: start + characters(document.source.slice(q.from, q.to)),
+			};
+		});
 }
 
 /**
  * C2PA requires opened and placed actions to name their ingredients; the
  * signing service labels each ingredient with its manifest id. Each quoted
- * text gets its own placed action, whose changes are the regions it is
- * quoted in.
+ * text gets its own placed action, to which the service adds the regions it
+ * is quoted in.
  */
 function buildActions(document: Document): Record<string, unknown>[] {
 	const softwareAgent = { name: "Textotron" };
@@ -223,14 +217,10 @@ function buildActions(document: Document): Record<string, unknown>[] {
 				},
 			];
 	for (const ingredient of quoted) {
-		const regions = document.quotes
-			.filter((q) => q.manifestId === ingredient.manifestId)
-			.map((q) => quoteRegion(document.source, q));
 		actions.push({
 			action: "c2pa.placed",
 			softwareAgent,
 			parameters: { ingredientIds: [ingredient.manifestId] },
-			...(regions.length > 0 && { changes: regions }),
 		});
 	}
 	return actions;

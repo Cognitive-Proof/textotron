@@ -247,6 +247,52 @@ export function unsignSkillMd(signed: string): string {
 		.join("\n");
 }
 
+/**
+ * For each character (code point) offset into `text`, the UTF-16 offset
+ * JavaScript strings use. The last entry is `text.length`.
+ */
+export function utf16Offsets(text: string): number[] {
+	const offsets = [0];
+	for (const c of text) offsets.push((offsets.at(-1) ?? 0) + c.length);
+	return offsets;
+}
+
+/**
+ * A signed text's quotes as draft quotes of that text, for a new version.
+ * Each quote is just what was signed: the rest of what was first pasted is
+ * no longer known.
+ */
+export function quotesFromSigned(
+	text: string,
+	signed: { id: string; manifestId: string; start: number; end: number }[],
+	titles: Record<string, string>,
+): Quote[] {
+	const offsets = utf16Offsets(text);
+	return signed.flatMap((q) => {
+		const from = offsets[q.start];
+		const to = offsets[q.end];
+		if (from === undefined || to === undefined || from >= to) return [];
+		const quoted = text.slice(from, to);
+		return [
+			{
+				id: q.id,
+				from,
+				to,
+				text: quoted,
+				start: 0,
+				end: quoted.length,
+				manifestId: q.manifestId,
+				title: titles[q.manifestId] ?? null,
+			},
+		];
+	});
+}
+
+/** Why a draft with quotes whose source wasn't found can't be signed. */
+export function unsourcedQuotesProblem(count: number): string {
+	return `${count === 1 ? "A quote's source wasn't" : `${count} quotes' sources weren't`} found. Make ${count === 1 ? "it" : "them"} editable or delete ${count === 1 ? "it" : "them"} to sign.`;
+}
+
 /** Text needs this many characters to hold one complete watermark. */
 export const MIN_SIGNABLE_CHARS = 47;
 

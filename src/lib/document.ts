@@ -296,6 +296,14 @@ export function unsourcedQuotesProblem(count: number): string {
 /** Text needs this many characters to hold one complete watermark. */
 export const MIN_SIGNABLE_CHARS = 47;
 
+/** Fewest words an un-watermarked paste needs for an excerpt lookup. */
+export const MIN_EXCERPT_WORDS = 12;
+
+/** Words in text: runs of letters and digits. */
+export function wordCount(text: string): number {
+	return text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+}
+
 /** True when text contains variation selectors, which carry VSRMark data. */
 export function hasWatermarkCharacters(text: string): boolean {
 	return /[︀-️]|\uDB40[\uDD00-\uDDEF]/.test(text);

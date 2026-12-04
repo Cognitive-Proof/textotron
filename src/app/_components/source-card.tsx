@@ -61,6 +61,15 @@ export function sourceVerdict(source: VerifiedSource): {
 			label: `${similar} to a signed text, found by its content`,
 		};
 	}
+	if (source.matchedBy === "excerpt") {
+		// No watermark: the paste's words were found in a signed text.
+		return source.spans.every((s) => s.inOriginal)
+			? {
+					tone: "good",
+					label: "Found in a signed text (matched by its words)",
+				}
+			: { tone: "warn", label: "Shares wording with a signed text" };
+	}
 	if (source.spans.some((s) => s.quoteId)) {
 		// A text quoted inside another: the quote is checked, not a copy.
 		return source.spans.some((s) => s.inOriginal === false)

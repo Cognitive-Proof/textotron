@@ -9,8 +9,10 @@ import { useEffect, useRef, useState } from "react";
 import type { VerifiedSource } from "~/app/_components/source-card";
 import {
 	hasWatermarkCharacters,
+	MIN_EXCERPT_WORDS,
 	type Quote,
 	stripWatermark,
+	wordCount,
 } from "~/lib/document";
 import { QuoteDialog } from "./quote-dialog";
 import {
@@ -26,8 +28,10 @@ import {
 
 /**
  * The draft's Markdown source, in CodeMirror. With `verifyPaste`, pasting
- * watermarked text strips the watermark and locks the pasted text as a quote;
- * clicking a quote opens a dialog to trim it, unquote it or delete it.
+ * watermarked text strips the watermark and locks the pasted text as a quote,
+ * and a plain paste long enough to be an excerpt becomes a quote only if a
+ * signed text is found that contains it word for word. Clicking a quote
+ * opens a dialog to trim it, unquote it or delete it.
  */
 export function SourceEditor({
 	value,
@@ -60,6 +64,10 @@ export function SourceEditor({
 	onChangeRef.current = onChange;
 	const verifyRef = useRef(verifyPaste);
 	verifyRef.current = verifyPaste;
+	/** Plain pastes awaiting an excerpt lookup, mapped through every edit. */
+	const pendingExcerpts = useRef(
+		new Map<string, { from: number; to: number }>(),
+	);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the editor owns the text after it is created.
 	useEffect(() => {
@@ -95,6 +103,16 @@ export function SourceEditor({
 					}),
 					quotes(valid),
 					EditorView.updateListener.of((update) => {
+						if (update.docChanged) {
+							for (const [id, range] of pendingExcerpts.current) {
+								const from = update.changes.mapPos(range.from, 1);
+								const to = update.changes.mapPos(range.to, -1);
+								// An edit inside the paste drops its lookup.
+								if (to - from !== range.to - range.from) {
+									pendingExcerpts.current.delete(id);
+								} else pendingExcerpts.current.set(id, { from, to });
+							}
+						}
 						const before = update.startState.field(quotesField);
 						const after = update.state.field(quotesField);
 						if (!update.docChanged && before === after) return;
@@ -125,6 +143,7 @@ export function SourceEditor({
 		return () => {
 			editor.destroy();
 			view.current = null;
+			pendingExcerpts.current.clear();
 		};
 	}, []);
 
@@ -149,7 +168,8 @@ export function SourceEditor({
 	function pasteQuote(event: ClipboardEvent, editor: EditorView): boolean {
 		const verify = verifyRef.current;
 		const raw = event.clipboardData?.getData("text/plain") ?? "";
-		if (!verify || !hasWatermarkCharacters(raw)) return false;
+		if (!verify) return false;
+		if (!hasWatermarkCharacters(raw)) return pasteExcerpt(event, editor, raw);
 		event.preventDefault();
 		const text = stripWatermark(raw);
 		if (!text) return true;
@@ -190,6 +210,72 @@ export function SourceEditor({
 					removeQuote.of(current.id),
 					...resolvePaste(current, sources).map((q) => addQuote.of(q)),
 				],
+				annotations: Transaction.addToHistory.of(false),
+			});
+		};
+		verify(raw).then(settle, () => settle([]));
+		return true;
+	}
+
+	/**
+	 * A plain paste of an excerpt's length goes in as ordinary text, then is
+	 * looked up. If a signed text contains it word for word, and it is still
+	 * there unchanged, it becomes a quote of that text; otherwise it stays
+	 * plain. It is never a quote without a source while it waits.
+	 */
+	function pasteExcerpt(
+		event: ClipboardEvent,
+		editor: EditorView,
+		raw: string,
+	): boolean {
+		const verify = verifyRef.current;
+		if (!verify || wordCount(raw) < MIN_EXCERPT_WORDS) return false;
+		event.preventDefault();
+
+		const text = editor.state.toText(raw).toString();
+		const { from, to } = editor.state.selection.main;
+		editor.dispatch({
+			changes: { from, to, insert: text },
+			selection: { anchor: from + text.length },
+			userEvent: "input.paste",
+			scrollIntoView: true,
+		});
+		// The filter refuses a paste over part of a quote.
+		if (editor.state.sliceDoc(from, from + text.length) !== text) return true;
+
+		const id = crypto.randomUUID();
+		pendingExcerpts.current.set(id, { from, to: from + text.length });
+
+		const settle = (sources: VerifiedSource[]) => {
+			const range = pendingExcerpts.current.get(id);
+			pendingExcerpts.current.delete(id);
+			if (view.current !== editor || !range) return;
+			if (editor.state.sliceDoc(range.from, range.to) !== text) return;
+			// Only a source that contains the whole paste, unchanged, may quote it.
+			const exact = sources.filter(
+				(s) =>
+					s.status === "found" &&
+					s.spans.length > 0 &&
+					s.spans.every((span) => span.inOriginal === true),
+			);
+			if (exact.length === 0) return;
+			const existing = editor.state.field(quotesField);
+			if (existing.some((q) => q.from < range.to && q.to > range.from)) return;
+
+			const plain: EditorQuote = {
+				id,
+				from: range.from,
+				to: range.to,
+				text,
+				start: 0,
+				end: text.length,
+				manifestId: null,
+				title: null,
+			};
+			const resolved = resolvePaste(plain, exact).filter((q) => q.manifestId);
+			if (resolved.length === 0) return;
+			editor.dispatch({
+				effects: resolved.map((q) => addQuote.of(q)),
 				annotations: Transaction.addToHistory.of(false),
 			});
 		};

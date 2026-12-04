@@ -45,7 +45,7 @@ export function VerifyPanel() {
 						<p className="rounded-md border border-stone-300 bg-white p-4 text-stone-700">
 							{hasWatermarkCharacters(verify.variables?.text ?? "")
 								? "The text has hidden characters, but no complete watermark. The quote may be too short, or it was copied in a way that dropped the watermark."
-								: "No watermark found, and no signed text is similar enough. The text wasn't copied from a signed page, or it was changed too much to recognize."}
+								: "No watermark found, and no signed text contains this wording. Excerpts need about 12 words to be found. The text wasn't copied from a signed page, or it was changed too much to recognize."}
 						</p>
 					) : (
 						<>
